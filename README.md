@@ -88,6 +88,7 @@ coordinateur ──────────────────────�
 | [`simulation/src/lmr_coordination/`](simulation/src/lmr_coordination) | paquet ROS 2 : coordinateur, agents, LLM, tableau de bord, mondes, scénarios, tests |
 | [`simulation/src/q3600_description/`](simulation/src/q3600_description) | description du robot |
 | [`Conception/`](Conception) | modèle 3D Blender du robot et ses scripts, plan de conception |
+| [`Dossier_technique/`](Dossier_technique) | pièces et assemblages SolidWorks du robot, mises en plan (PDF) |
 | [`Rapport/`](Rapport) | sources LaTeX du rapport et PDF finaux dans `livrables/` |
 | [`Etat_de_l_art/`](Etat_de_l_art) | état de l'art (LaTeX + PDF) |
 | [`docs/media/`](docs/media) | vidéo et captures de ce README |

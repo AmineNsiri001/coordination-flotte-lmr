@@ -15,10 +15,9 @@ Rapport/livrables/anciennes_versions/
 Conception/blender/versions/
 *.blend1
 
-# --- Hors dépôt : documents de tiers, notes de travail, pièces CAO ---
+# --- Hors dépôt : documents de tiers, notes de travail ---
 Documents_reference/
 Modele rapport PS - ENISo DMA.pdf
-Dossier_technique/
 reports/
 research_notes/
 Rapport/notes/
@@ -37,6 +36,5 @@ Rapport/notes/
 *.synctex.gz
 
 # --- Divers ---
-.claude/
 .env
 *gemini_api_key*
