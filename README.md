@@ -94,7 +94,15 @@ coordinateur ──────────────────────�
 
 ## Lancer la simulation
 
-Prérequis : Ubuntu 24.04, ROS 2 Jazzy, Gazebo Harmonic, Nav2 et slam_toolbox.
+Prérequis : Ubuntu 24.04 avec ROS 2 Jazzy ([installation](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html)),
+puis les paquets utilisés par la simulation (Gazebo Harmonic, Nav2, slam_toolbox) :
+
+```bash
+sudo apt install ros-jazzy-desktop ros-jazzy-navigation2 ros-jazzy-nav2-bringup \
+  ros-jazzy-slam-toolbox ros-jazzy-ros-gz ros-jazzy-teleop-twist-keyboard
+```
+
+Compilation et scénario d'essai :
 
 ```bash
 cd simulation
@@ -110,8 +118,19 @@ ros2 launch lmr_coordination simulation.launch.py      # terminal 1
 ros2 run lmr_coordination dashboard                    # terminal 2, puis http://localhost:8080
 ```
 
-La clé Gemini se lit dans `GEMINI_API_KEY` ou `~/.config/lmr/gemini_api_key`
-(`scripts/saisir_cle_gemini.sh`) ; elle n'est jamais stockée dans le dépôt.
+### Clé Gemini (commande en langage courant)
+
+La discussion avec le LLM nécessite **votre propre clé API Gemini** : aucune clé n'est fournie
+dans le dépôt. Elle se crée gratuitement sur [Google AI Studio](https://aistudio.google.com/apikey)
+(« Create API key »), puis s'enregistre de l'une des deux façons suivantes :
+
+```bash
+./src/lmr_coordination/scripts/saisir_cle_gemini.sh   # enregistrée dans ~/.config/lmr/gemini_api_key
+export GEMINI_API_KEY="votre_cle"                     # ou pour la session en cours uniquement
+```
+
+Le reste de la simulation (scénarios, coordinateur, tableau de bord, commande manuelle) fonctionne
+sans clé.
 
 Plus de détails : [README du paquet](simulation/src/lmr_coordination/README.md),
 [guide de vérification](simulation/src/lmr_coordination/VERIFICATION.md),
