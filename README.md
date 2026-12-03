@@ -1,6 +1,6 @@
-# Coordination d'une flotte de robots mobiles latents (LMR) — ROS 2, Nav2 et LLM
+# Coordination d'une flotte de robots mobiles latents (LMR) - ROS 2, Nav2 et LLM
 
-Projet semestriel 5 — ENISo, Département de Mécanique Avancée.
+Projet semestriel 5 - ENISo, Département de Mécanique Avancée.
 
 Trois robots mobiles latents inspirés du **Hikrobot MR-Q3-600D** transportent des palettes de 600 kg
 dans un entrepôt simulé sous **Gazebo**. Ils se déplacent avec **Nav2** sur une carte construite par
