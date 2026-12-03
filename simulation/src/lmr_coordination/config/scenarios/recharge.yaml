@@ -1,0 +1,11 @@
+# Recharge : 2 bornes (S1, S2) pour 3 robots, seuil 25 %, reprise à 90 %.
+#  - batteries basses au départ : après sa tâche, chaque robot passe sous 25 % ;
+#  - deux robots vont aux bornes, le troisième attend à son parking qu'une borne se
+#    libère (file d'attente) ; à 90 % un robot rend sa borne et retourne au parking ;
+#  - le scénario se termine quand les tâches sont finies ET les recharges terminées.
+duree_max: 1800
+batteries: {r1: 37, r2: 29, r3: 28}   # r1 fait la tâche longue (P3 -> Q1)
+evenements:
+  - {t: 0, ordre: {type: transport, source: K1, destination: P1, priorite: normale}}
+  - {t: 0, ordre: {type: transport, source: K2, destination: P2, priorite: normale}}
+  - {t: 0, ordre: {type: transport, source: P3, destination: Q1, priorite: normale}}

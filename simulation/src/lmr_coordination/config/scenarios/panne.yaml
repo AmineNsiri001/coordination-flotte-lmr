@@ -1,0 +1,16 @@
+# Panne d'un robot en cours de mission.
+#  - r3 a une batterie basse (22 %, sous le seuil de 25 %) : il part à une borne et ne
+#    reçoit pas de tâche avant d'avoir atteint 90 % ;
+#  - T1 (K1 -> P1) et T2 (K2 -> P2) partent ; r2 tombe en panne à t = 20 s, en route
+#    vers sa palette : sa tâche (palette non levée) est remise en file puis réaffectée ;
+#  - le robot en panne reste un obstacle : Nav2 le contourne (costmaps) ;
+#  - à t = 200 s l'opérateur évacue le robot en panne ;
+#  - T3 arrive pendant la panne et est servie quand un robot se libère.
+duree_max: 1200
+batteries: {r1: 90, r2: 85, r3: 22}
+evenements:
+  - {t: 0,   ordre: {type: transport, source: K1, destination: P1, priorite: normale}}
+  - {t: 0,   ordre: {type: transport, source: K2, destination: P2, priorite: normale}}
+  - {t: 20,  panne: r2}
+  - {t: 70,  ordre: {type: transport, source: P3, destination: Q1, priorite: normale}}
+  - {t: 200, ordre: {type: evacuer, robot: r2}}

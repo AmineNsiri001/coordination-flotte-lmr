@@ -1,0 +1,30 @@
+<?xml version="1.0" ?>
+<!-- Support de palette d'un poste : deux murets parallèles à l'axe x du poste.
+     Passage libre de 1,05 m entre les murets : le LMR (0,65 m de large) entre
+     en ligne droite suivant x, se place sous la palette puis la soulève.
+     Le dessus des murets est à z = 0,38 m (sol du bâtiment à z = 0,10 m). -->
+<sdf version="1.9">
+  <model name="support_palette">
+    <static>true</static>
+    <link name="link">
+      <collision name="muret_gauche_col">
+        <pose>0 0.60 0.19 0 0 0</pose>
+        <geometry><box><size>1.2 0.15 0.38</size></box></geometry>
+      </collision>
+      <visual name="muret_gauche_vis">
+        <pose>0 0.60 0.19 0 0 0</pose>
+        <geometry><box><size>1.2 0.15 0.38</size></box></geometry>
+        <material><ambient>0.85 0.75 0.1 1</ambient><diffuse>0.85 0.75 0.1 1</diffuse></material>
+      </visual>
+      <collision name="muret_droit_col">
+        <pose>0 -0.60 0.19 0 0 0</pose>
+        <geometry><box><size>1.2 0.15 0.38</size></box></geometry>
+      </collision>
+      <visual name="muret_droit_vis">
+        <pose>0 -0.60 0.19 0 0 0</pose>
+        <geometry><box><size>1.2 0.15 0.38</size></box></geometry>
+        <material><ambient>0.85 0.75 0.1 1</ambient><diffuse>0.85 0.75 0.1 1</diffuse></material>
+      </visual>
+    </link>
+  </model>
+</sdf>

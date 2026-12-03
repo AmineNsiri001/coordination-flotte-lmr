@@ -1,0 +1,619 @@
+% =====================================================================
+%  Étapes de conception des pièces — LMR (Q3-600 simplifié) — V3
+%  Selon le CDC-AMR-MEC-V3.0 (23/10/2026), avec le levage gardé (écart GE-05)
+%  Projet semestriel 5 — ENISo, Génie Mécatronique
+%  Compilation : pdfLaTeX (Overleaf)
+% =====================================================================
+\documentclass[11pt,a4paper]{article}
+
+% ---------- Langue et encodage ----------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+
+% ---------- Mise en page ----------
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{setspace}
+\setstretch{1.12}
+\usepackage{parskip}
+\usepackage{fancyhdr}
+
+% ---------- Tableaux, couleurs ----------
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xltabular}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{amssymb}
+\usepackage{enumitem}
+\usepackage{tcolorbox}
+\usepackage{hyperref}
+
+\definecolor{bleuENISo}{RGB}{20,60,120}
+\definecolor{vertok}{RGB}{30,130,60}
+\definecolor{orangeinfo}{RGB}{220,120,20}
+\definecolor{rougeko}{RGB}{190,40,40}
+
+\hypersetup{colorlinks=true, linkcolor=bleuENISo, urlcolor=bleuENISo}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\setlist{nosep}
+
+\addto\captionsfrench{\renewcommand{\tablename}{Tableau}}
+
+% ---------- Raccourcis ----------
+\newcommand{\D}{\ensuremath{\varnothing}}                 % diamètre
+\newcommand{\x}{\ensuremath{\times}}                      % fois
+\newcommand{\fl}{\ensuremath{\rightarrow}}                % flèche
+\newcommand{\outil}[1]{\textbf{#1}}                        % outil SolidWorks
+\newcommand{\cdc}[1]{\textcolor{bleuENISo}{\textbf{#1}}}   % valeur imposée par le CDC
+\newcommand{\ecart}{\textcolor{rougeko}{\textbf{écart}}}   % écart au CDC
+\newcommand{\caseacocher}{\ensuremath{\square}\ }
+
+\newtcolorbox{attention}{colback=orangeinfo!8, colframe=orangeinfo, fonttitle=\bfseries, title=Écart au CDC choisi par l'équipe (GE-05)}
+\newtcolorbox{alerte}{colback=rougeko!6, colframe=rougeko, fonttitle=\bfseries, title=Incohérence du CDC à valider (aggravée par le levage)}
+\newtcolorbox{astuce}{colback=bleuENISo!5, colframe=bleuENISo!60, boxrule=0.5pt}
+
+% ---------- En-tête / pied de page ----------
+\setlength{\headheight}{14pt}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small Étapes de conception — V3 (CDC V3.0 + levage)}
+\rhead{\small PS5 — ENISo}
+\cfoot{\small \thepage}
+
+% =====================================================================
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries\color{bleuENISo} Étapes de conception des pièces\\[2pt]
+   LMR (Q3-600 simplifié) sur SolidWorks}\\[8pt]
+  {\large Version 3 — selon le CDC-AMR-MEC-V3.0 (23/10/2026), avec le levage gardé}\\[6pt]
+  {\small Projet semestriel 5 — Génie Mécatronique — ENISo\\
+   Équipe : Jebali Adim, Nsiri Amine, Selmi Eya, Shaaben Jasser — Encadrant : M.~Radhouane Sghir}
+\end{center}
+
+\vspace{4pt}
+Ce document donne, pièce par pièce, les étapes à faire dans SolidWorks.
+Les pièces téléchargées (roues, moteurs, lidars\dots) sont listées dans le fichier \texttt{plan\_conception\_q3600.md}.
+
+\begin{itemize}
+  \item Les cotes en \cdc{bleu gras} sont \textbf{imposées par le CDC}.
+  \item Les autres cotes sont des \textbf{valeurs de départ} : elles dépendent des pièces téléchargées.
+  \item Les noms d'outils sont ceux de SolidWorks en français.
+\end{itemize}
+
+\begin{attention}
+\begin{itemize}
+  \item Le CDC demande un \textbf{plateau fixe}, « aucun levage ».
+  \item L'équipe garde le \textbf{levage de 60 mm} du vrai Q3-600 (LMR).
+  \item \textbf{À faire valider par l'encadrant.} Toutes les autres exigences du CDC restent appliquées.
+  \item La version « plateau fixe » du CDC est gardée en \textbf{annexe A} pour revenir en arrière facilement.
+\end{itemize}
+\end{attention}
+
+\tableofcontents
+
+% =====================================================================
+\section{Vérification CDC : valeurs retenues}
+
+\begin{xltabular}{\textwidth}{@{} >{\raggedright\arraybackslash}p{3.0cm} Y Y >{\raggedright\arraybackslash}p{1.7cm} @{}}
+\caption{Valeurs du CDC et valeurs retenues dans la V3}\\
+\toprule
+\textbf{Élément} & \textbf{Valeur CDC} & \textbf{Valeur retenue (V3)} & \textbf{Réf.} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Élément} & \textbf{Valeur CDC} & \textbf{Valeur retenue (V3)} & \textbf{Réf.} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Encombrement & \cdc{950 \x\ 650, H $\leq$ 250} & 950 \x\ 650, \textbf{250 mm plateau en bas}, 310 mm plateau levé & EX-05 \\
+Masse propre & \cdc{$\leq$ 132 kg} & identique & Budget \\
+Garde au sol & \cdc{$\geq$ 20 mm} & identique & GE-04 \\
+Roues motrices & \cdc{\D200}, axe à \cdc{100 mm}, $\geq$ 7\,000 N & identique & GE-04 \\
+Position des motrices & \cdc{x = 0}, voie \cdc{520 mm} & identique & GE-01/02 \\
+Castors & \cdc{\D125}, $\geq$ 6\,000 N, \x 4 & identique & GE-06 \\
+Position des castors & \cdc{x = $\pm$350, y = $\pm$260} & identique & GE-03 \\
+Châssis & \cdc{cadre en tubes S235JR} & identique (dessus du cadre à 236 mm au lieu de 246) & §6 \\
+Plateau & \cdc{tôle 950 \x\ 650 \x\ 4 S235JR, fixe} & \ecart{} : disque de levage \D480 \x\ 12 alu, course \textbf{60 mm} & GE-05 \\
+Dessus du robot & la tôle du plateau & \ecart{} : \textbf{capot} alu 2 mm, non porteur & GE-05 \\
+Renforts sous le plateau & \cdc{entraxe $\leq$ 350 mm} & \ecart{} : plus nécessaires (le capot ne porte pas la charge) ; renforts placés pour le levage & §6 \\
+Suspension motrices & \cdc{course $\geq$ 10 mm}, $\approx$ 147 N/mm & identique & GE-08 \\
+Fixation motoréducteur & \cdc{platine $\geq$ 10 mm, M10/M12} & identique & IF-01/03 \\
+Batterie & \cdc{18 kg}, dans un berceau & identique & IF-05 \\
+Lidar & \cdc{2 scanners de sécurité, 360°} & identique & EX-10, IF-06 \\
+Pare-chocs & \cdc{pare-chocs sensible} & identique & EX-09 \\
+Signalisation & \cdc{voyant + avertisseur sonore} & identique & EX-11 \\
+Flèche & \cdc{$\leq$ 3 mm} sous 600 kg & appliquée au \textbf{disque de levage} & AC-04 \\
+\end{xltabular}
+
+\begin{alerte}
+\begin{itemize}
+  \item Plateau en bas à 250 mm, disque de 12 mm, capot de 2 mm $\Rightarrow$ \textbf{dessus du cadre à 236 mm}.
+  \item Longerons de 50 mm $\Rightarrow$ \textbf{bas du cadre à 186 mm}.
+  \item Roue motrice \D200 $\Rightarrow$ \textbf{haut de la roue à 200 mm} (210 mm avec la course de suspension).
+  \item Voie 520 mm $\Rightarrow$ plan de la roue à y = $\pm$260 = \textbf{face intérieure des longerons}.
+  \item \textbf{Résultat :} la roue rentre dans le longeron et le bout de la traverse centrale : \textbf{14 mm} à l'arrêt, \textbf{24 mm} avec la course (sans levage : 4 et 14 mm).
+  \item Le CDC le prévoit (§6) : « contrôler passages des motrices\dots{} dégagements renforcés si nécessaire ».
+  \item \textbf{Solution proposée} (à valider, non imposée par le CDC) : une \textbf{découpe de passage de roue} de 30 mm de haut dans chaque longeron autour de x = 0, fermée par un \textbf{pont de renfort} en U (voir P01, étape 6). Jeu restant : 6 mm.
+\end{itemize}
+\end{alerte}
+
+% =====================================================================
+\section{Avant de commencer}
+
+\subsection{Réglages communs}
+\begin{enumerate}
+  \item \outil{Fichier \fl\ Nouveau \fl\ Pièce}.
+  \item \outil{Options \fl\ Propriétés du document \fl\ Unités} : choisir \textbf{MMGS} (mm, gramme, seconde).
+  \item Enregistrer ce fichier vide comme \textbf{modèle} (\texttt{LMR\_piece.prtdot}).
+  \item Nommer chaque fichier avec son numéro : \texttt{P01\_cadre.sldprt}, \texttt{P03\_disque\_levage.sldprt}\dots
+\end{enumerate}
+
+\subsection{Variables globales (Outils \fl\ Équations)}
+\begin{center}
+\begin{tabularx}{\textwidth}{@{} l l Y l @{}}
+\toprule
+\textbf{Variable} & \textbf{Valeur} & \textbf{Sens} & \textbf{Source} \\
+\midrule
+\texttt{L} & 950 mm & Longueur du robot & EX-05 \\
+\texttt{l} & 650 mm & Largeur du robot & EX-05 \\
+\texttt{H} & 250 mm & Dessus du plateau en bas & EX-05 \\
+\texttt{course\_lev} & 60 mm & Course du levage & Q3-600 (écart) \\
+\texttt{e\_disque} & 12 mm & Épaisseur du disque de levage & départ \\
+\texttt{e\_capot} & 2 mm & Épaisseur du capot & départ \\
+\texttt{h\_long} & 50 mm & Hauteur des longerons & §6 \\
+\texttt{y\_long} & 275 mm & Position (centre) des longerons & §6 \\
+\texttt{voie} & 520 mm & Voie des motrices et des castors & GE-02/03 \\
+\texttt{D\_mot} & 200 mm & Diamètre des roues motrices & GE-04 \\
+\texttt{D\_cast} & 125 mm & Diamètre des castors & GE-06 \\
+\texttt{x\_cast} & 350 mm & Position des castors ($\pm$) & GE-03 \\
+\texttt{garde} & 20 mm & Garde au sol minimale & GE-04 \\
+\texttt{course} & 10 mm & Course de suspension minimale & GE-08 \\
+\texttt{e\_platine} & 10 mm & Épaisseur des platines & IF-03 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Repère des hauteurs}
+\begin{center}
+\begin{tabular}{@{} l r r @{}}
+\toprule
+\textbf{Niveau} & \textbf{Plateau en bas} & \textbf{Plateau levé} \\
+\midrule
+Point le plus bas (sauf roues) & $\geq$ 20 mm & $\geq$ 20 mm \\
+Axe des roues motrices & 100 mm & 100 mm \\
+Haut des roues motrices & 200 mm (210 avec la course) & idem \\
+Bas du cadre (longerons, traverse centrale) & 186 mm & 186 mm \\
+Bas des traverses d'extrémité (40 \x\ 40) & 196 mm & 196 mm \\
+Dessus du cadre = dessous du capot & 236 mm & 236 mm \\
+Dessus du capot & 238 mm & 238 mm \\
+Dessous du disque & 238 mm & 298 mm \\
+\textbf{Dessus du disque (plateau)} & \cdc{250 mm} & \textbf{310 mm} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Règle pour l'origine}
+\begin{itemize}
+  \item \textbf{Pièces :} origine au centre de la pièce (vue de dessus) et sur sa face du bas.
+  \item \textbf{Assemblage :} origine \textbf{au sol, sous l'axe des motrices, au milieu} (x = 0, y = 0, z = 0).
+  \item Axe X vers l'avant, axe Z vers le haut. C'est aussi le repère \texttt{base\_link} de l'URDF.
+\end{itemize}
+
+\subsection{Place de chaque organe sous le cadre (vue de dessus)}
+La zone du centre (x = 0) est très chargée. Répartition proposée (à vérifier avec les pièces téléchargées) :
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{4.2cm} >{\raggedright\arraybackslash}p{3.4cm} Y @{}}
+\toprule
+\textbf{Organe} & \textbf{Position (x, y)} & \textbf{Remarque} \\
+\midrule
+Vis P09 + écrou tournant P10 & (0, 0) & traverse la traverse centrale \\
+Moteur de levage P08 & (+110, 0) & décalé, entraîne l'écrou par courroie \\
+Colonnes de guidage P11 \x 4 & ($\pm$170, $\pm$110) & dans des bagues sur les renforts à x = $\pm$170 \\
+Supports P06 + motoréducteurs P05 & sous la traverse centrale, y $\approx$ $\pm$190 & motoréducteurs à \textbf{renvoi d'angle}, corps tourné \textbf{vers l'avant} (+x) des deux côtés \\
+Batterie P12 & ($-$310, 0) & 200 en x \x\ 350 en y, baie arrière, sous le cadre \\
+Boîtier électronique P13 & (+340, 0) & 300 en y, baie avant \\
+Castors P07 & \cdc{($\pm$350, $\pm$260)} & GE-03 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% =====================================================================
+\section{P01 — Cadre (châssis mécano-soudé)}
+
+\textbf{Matériau :} acier S235JR \quad
+\textbf{Forme :} cadre en tubes soudés \quad
+\textbf{Outil :} \outil{Construction soudée} sur une esquisse.
+
+\subsection*{Étapes}
+\begin{enumerate}
+  \item \textbf{Activer la construction soudée}
+  \begin{itemize}
+    \item Onglet \outil{Construction soudée} \fl\ icône \outil{Construction soudée}.
+    \item SolidWorks crée ensuite la liste des tubes automatiquement.
+  \end{itemize}
+  \item \textbf{Esquisse du squelette} (plan décalé à 236 $-$ 25 = 211 mm, au milieu des longerons)
+  \begin{itemize}
+    \item 2 lignes de 950 mm à y = $\pm$275 \fl\ \textbf{longerons}.
+    \item 3 lignes de 520 mm entre les longerons, à x = 0 et x = $\pm$455 \fl\ \textbf{traverses}.
+    \item 2 lignes de 520 mm à x = $\pm$170 \fl\ \textbf{renforts de levage} (ils portent les bagues des colonnes).
+    \item Pas de renfort longitudinal au centre : la vis de levage passe à (0, 0).
+  \end{itemize}
+  \item \textbf{Éléments mécano-soudés} (profils ISO, tubes rectangulaires)
+  \begin{itemize}
+    \item Longerons : \cdc{50 \x\ 30 \x\ 3}, 50 à la verticale.
+    \item Traverse centrale : \cdc{50 \x\ 50 \x\ 3}.
+    \item Traverses d'extrémité : \cdc{40 \x\ 40 \x\ 3}.
+    \item Renforts de levage : 40 \x\ 40 \x\ 3 (valeur de départ).
+    \item Pour chaque groupe : \outil{Positionner le profil} pour que le \textbf{dessus} des tubes soit à \textbf{236 mm}.
+  \end{itemize}
+  \item \outil{Ajuster/Prolonger} : coupe droite des traverses contre les longerons.
+  \item \textbf{Platines des castors} (\x 4)
+  \begin{itemize}
+    \item Sous les longerons, centre à x = $\pm$350, y = $\pm$260.
+    \item \outil{Plaque} 120 \x\ 100 \x\ \cdc{10 mm}.
+    \item \textbf{Cale} sous la plaque : $h_{cale} = 186 - 10 - H_{castor}$, avec $H_{castor}$ = hauteur totale du castor \D125 (catalogue).
+    \item Exemple : castor de 165 mm \fl\ cale de 11 mm.
+    \item Trous au pas de la platine du castor (\outil{Assistant pour le perçage}).
+    \item \outil{Symétrie} par le Plan de face et le Plan de droite.
+  \end{itemize}
+  \item \textbf{Passage des roues motrices} (voir l'incohérence en section 1)
+  \begin{itemize}
+    \item Sur chaque longeron, autour de x = 0 : découpe \textbf{260 \x\ 30 mm} sur le bas du tube (de 186 à 216 mm).
+    \item Même découpe au bout de la traverse centrale.
+    \item Au-dessus de la roue : \textbf{pont en U} en tôle de 10 mm qui relie les deux côtés de la découpe (sous 236 mm).
+    \item Vérifier : jeu $\geq$ 5 mm entre la roue (210 mm avec la course) et le cadre (216 mm) \fl\ jeu de 6 mm.
+  \end{itemize}
+  \item \textbf{Passages du levage}
+  \begin{itemize}
+    \item Traverse centrale, au centre : trou \D40 + \textbf{fourreau} soudé (tube \D48 \x\ 4, hauteur 50) pour la vis.
+    \item Sous la traverse centrale : 4 trous M8 pour le palier de l'écrou tournant P10.
+    \item Renforts de levage (x = $\pm$170) : 2 trous \D32 chacun à y = $\pm$110 + \textbf{bague} soudée (tube \D32/\D20, hauteur 60) pour les colonnes.
+    \item Support du moteur de levage P08 : petite platine 10 mm sous la traverse centrale, à x = +110.
+  \end{itemize}
+  \item \textbf{Trous de fixation}
+  \begin{itemize}
+    \item Dessus des tubes : trous M6 pour le capot (pas $\approx$ 200 mm).
+    \item Sous la traverse centrale : trous \cdc{M10 ou M12} pour les supports moteur (IF-01).
+    \item Aux 4 coins : trous pour les supports des 2 lidars.
+    \item Avant et arrière : trous pour les pare-chocs.
+  \end{itemize}
+  \item \textbf{Matériau} : Acier S235JR ($\sigma_e$ = 235 MPa, E = 210 GPa, $\rho$ = 7\,850 kg/m³).
+\end{enumerate}
+
+\subsection*{Vérifications}
+\begin{itemize}
+  \item \outil{Propriétés de masse} : structure + capot + jupes + levage $\leq$ \cdc{70 kg} (budget CDC).
+  \item Roues motrices et castors touchent le sol au même niveau (dans l'assemblage).
+  \item Rien ne descend sous 20 mm du sol.
+\end{itemize}
+
+% =====================================================================
+\section{P02 — Capot et jupes (carénage)}
+
+\textbf{Matériau :} aluminium \quad
+\textbf{Forme :} P02a = capot du dessus, P02b = 4 jupes autour du cadre.
+
+\subsection*{P02a — Capot (non porteur)}
+\begin{enumerate}
+  \item \textbf{Tôle} : \outil{Rectangle par le centre} \texttt{L} \x\ \texttt{l} (950 \x\ 650), \outil{Base/Bossage extrudé} \texttt{e\_capot} = 2 mm. Dans l'assemblage, la face du bas est à 236 mm.
+  \item \textbf{Trous du levage} : 1 trou \D40 au centre (vis), 4 trous \D24 à ($\pm$170, $\pm$110) (colonnes).
+  \item \textbf{Coins} : \outil{Congé} R10 sur les 4 arêtes verticales.
+  \item \textbf{Fixation} : trous \D6,5 en face des trous M6 du cadre.
+\end{enumerate}
+
+\subsection*{P02b — Jupes}
+\begin{enumerate}
+  \item \outil{Tôlerie} \fl\ \outil{Tôle de base} sur un contour 940 \x\ 640 (rectangle ouvert sur un coin). Épaisseur 1,5 mm, de z = 45 à z = 235 (sous le capot).
+  \item \textbf{Fenêtres des lidars} : aux 2 coins en diagonale (avant-gauche, arrière-droit). Découpe en arc de 270° autour du coin, hauteur 40 mm, centrée sur le plan du scan.
+  \item \textbf{Arrêts d'urgence} : 2 trous \D22,5 sur les côtés gauche et droit (EX-09).
+  \item \textbf{Voyant et avertisseur} : 1 trou pour le voyant d'état, 1 trou pour le buzzer (EX-11).
+  \item \textbf{Passages de roues} : découpes pour les motrices (\D200 + 20 mm de jeu).
+  \item \textbf{Trous de fixation} : faits \textbf{dans l'assemblage} (\outil{Assistant pour le perçage} d'assemblage).
+  \item \textbf{Apparence} : couleur du robot réel.
+\end{enumerate}
+
+% =====================================================================
+\section{P03 — Disque de levage (plateau)}
+
+\textbf{Matériau :} aluminium 6061 \quad
+\textbf{Forme :} disque plat, tenu au centre par la vis.
+
+\subsection*{Étapes}
+\begin{enumerate}
+  \item \textbf{Disque} : sur le \outil{Plan de dessus}, cercle \D480, \outil{Base/Bossage extrudé} \texttt{e\_disque} = 12 mm.
+  \item \textbf{Fixation de la vis} : au centre, trou taraudé \textbf{M16} borgne, profondeur 10 mm (le bout de la vis P09 y est vissé et collé). Rien ne dépasse sous le disque : au repos, il pose à plat sur le capot (la traverse centrale est juste dessous).
+  \item \textbf{Fixation des colonnes} : 4 trous taraudés M10 borgnes à ($\pm$170, $\pm$110) pour les colonnes P11.
+  \item \textbf{Dessus antidérapant} : apparence caoutchouc (ou rainures de 0,5 mm avec \outil{Enlèvement de matière}).
+  \item \textbf{Bords} : \outil{Congé} R3 sur l'arête du dessus.
+\end{enumerate}
+
+\subsection*{Vérifications}
+\begin{itemize}
+  \item \outil{Propriétés de masse} $\approx$ 6 kg.
+  \item \outil{SolidWorks Simulation} : flèche \cdc{$\leq$ 3 mm} sous 600 kg (AC-04), disque tenu au centre par la vis. Estimation à la main : $\approx$ 1 mm. Si c'est trop, passer à 15 mm.
+  \item Centre de gravité de la charge à |x| $\leq$ 80 mm (GE-07) : les colonnes reprennent le moment.
+\end{itemize}
+
+% =====================================================================
+\section{P06 — Support de moteur avec suspension}
+
+\textbf{Matériau :} acier S235JR \quad
+\textbf{Forme :} platine + flasque + 2 guides avec ressort. Même pièce à gauche et à droite (symétrie).
+
+\begin{astuce}
+Faire cette pièce \textbf{après} avoir téléchargé le motoréducteur P05 (à renvoi d'angle) et la roue P04 (\D200).
+\end{astuce}
+
+\subsection*{Étapes}
+\begin{enumerate}
+  \item \textbf{Platine haute} : rectangle 160 \x\ 120 mm, \outil{Base/Bossage extrudé} de \cdc{10 mm} (IF-03). \outil{Assistant pour le perçage} : 4 trous \cdc{M10} (ou M12) sous la traverse centrale (IF-01).
+  \item \textbf{Guides de suspension} : sous la platine, 2 cylindres \D16 \x\ 60 mm (tiges). Autour, 2 cylindres \D30 \x\ 40 mm pour montrer les ressorts.
+  \item \textbf{Flasque mobile} (porte le moteur)
+  \begin{itemize}
+    \item Plaque verticale de 10 mm qui glisse sur les 2 guides.
+    \item Trou de centrage = diamètre de la bride du motoréducteur + 0,1 mm.
+    \item Position : axe de roue à \cdc{100 mm du sol}, soit \textbf{86 mm sous le dessus de la platine} (186 $-$ 100).
+    \item Trous de la bride : diamètre et entraxe du catalogue, \outil{Répétition circulaire}.
+  \end{itemize}
+  \item \textbf{Butées} : course \cdc{$\geq$ 10 mm} vers le haut et vers le bas (GE-08).
+  \item \outil{Nervure} de 8 mm entre la platine et la flasque fixe.
+  \item \outil{Congé} R5 dans les angles.
+\end{enumerate}
+
+\subsection*{Vérifications}
+\begin{itemize}
+  \item Couple par roue : $\approx$ 43,4 N·m en traction, 18 N·m au parking (le motoréducteur doit les tenir).
+  \item Raideur $\approx$ 147 N/mm par roue, soit $\approx$ 73,5 N/mm par ressort (2 en parallèle) ; à valider.
+  \item La roue reste dans le passage du cadre sur toute la course.
+  \item Le corps du motoréducteur ne touche pas le moteur de levage P08 ni les colonnes P11.
+\end{itemize}
+
+% =====================================================================
+\section{P08 à P11 — Mécanisme de levage}
+
+\textbf{Principe :} la \textbf{vis} est fixée sous le disque et ne tourne pas.
+L'\textbf{écrou tourne} dans un palier fixé sous la traverse centrale.
+Le moteur fait tourner l'écrou par une courroie. Ainsi, la vis ne sort jamais au-dessus du disque.
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{} l >{\raggedright\arraybackslash}p{4.2cm} l Y @{}}
+\toprule
+\textbf{N°} & \textbf{Pièce} & \textbf{Origine} & \textbf{Cotes de départ} \\
+\midrule
+P08 & Moteur de levage + réducteur & téléchargé & $\approx$ 3 kg, à x = +110 sous la traverse centrale \\
+P09 & Vis trapézoïdale Tr20 \x\ 4 & téléchargée & longueur 140 mm, bout M16 vissé dans le disque \\
+P10 & Écrou tournant + palier + poulie & téléchargé & palier sous la traverse centrale \\
+P11 & Colonnes de guidage \x 4 & \textbf{à dessiner} & \D20 \x\ 140 mm, acier \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection*{P11 — Colonne de guidage (à dessiner)}
+\begin{enumerate}
+  \item Cercle \D20, \outil{Base/Bossage extrudé} 140 mm.
+  \item En haut : bout fileté M10 \x\ 15 (\outil{Filetage cosmétique}) pour la visser sous le disque.
+  \item En bas : \outil{Chanfrein} 1 mm.
+  \item Matériau : acier C45 (rectifié pour glisser dans la bague).
+\end{enumerate}
+
+\subsection*{Vérifications du levage}
+\begin{itemize}
+  \item \textbf{Plateau en bas} : la vis descend jusqu'à 238 $-$ 140 = \textbf{98 mm} ; les colonnes aussi. Tout reste $\geq$ 20 mm du sol et ne touche ni la batterie ni les motoréducteurs.
+  \item \textbf{Plateau levé} : bas de la vis à 158 mm, écrou de 146 à 186 mm \fl\ la vis reste engagée sur toute la hauteur de l'écrou.
+  \item \textbf{Rien ne dépasse} au-dessus du disque, en bas comme en haut.
+  \item \textbf{Effort} : (600 + 6) kg \x\ 9,81 $\approx$ 5\,950 N sur la vis.
+  \item \textbf{Couple de l'écrou} $\approx$ 11 N·m (Tr20 \x\ 4, rendement $\approx$ 0,35). Vis \textbf{irréversible} : le plateau ne descend pas seul.
+  \item Ces valeurs sont des \textbf{valeurs de départ} (pas dans le CDC).
+\end{itemize}
+
+% =====================================================================
+\section{P12 — Batterie et berceau}
+
+\textbf{Matériau :} masse fixée \quad \textbf{Forme :} boîte simple avec deux bornes.
+
+\subsection*{Étapes}
+\begin{enumerate}
+  \item \textbf{Bloc} : \outil{Rectangle par le centre} 350 \x\ 200 mm, \outil{Base/Bossage extrudé} 120 mm.
+  \item \outil{Congé} R5 sur les arêtes verticales.
+  \item \textbf{Bornes} : 2 cylindres \D12 \x\ 10 mm écartés de 60 mm (rouge +, noir $-$).
+  \item \textbf{Masse} : \outil{Outils \fl\ Évaluer \fl\ Propriétés de masse \fl\ Remplacer la masse} : \cdc{18 kg} (IF-05).
+  \item \textbf{Berceau} : tôle en U de 3 mm sous la batterie, fixée sous le cadre dans la baie arrière (x $\approx$ $-$310). Bas du berceau à 186 $-$ 120 $-$ 3 = 63 mm : \cdc{$\geq$ 20 mm} du sol (OK). Accès sur le côté pour sortir la batterie.
+\end{enumerate}
+
+\subsection*{Vérifications}
+\begin{itemize}
+  \item La batterie ne touche ni les castors arrière (x = $-$350, y = $\pm$260) ni les colonnes (x = $-$170).
+  \item La batterie à l'arrière décale un peu le centre de gravité ($\approx$ 30 mm) : à compenser avec le boîtier P13 à l'avant.
+\end{itemize}
+
+% =====================================================================
+\section{P13 — Boîtier électronique}
+
+\textbf{Matériau :} aluminium \quad \textbf{Forme :} boîte creuse avec trous d'aération.
+
+\subsection*{Étapes}
+\begin{enumerate}
+  \item \textbf{Boîte} : rectangle 300 \x\ 200 mm, \outil{Base/Bossage extrudé} 100 mm.
+  \item \outil{Coque} de 2 mm (boîte fermée).
+  \item \textbf{Pattes} : 4 languettes 30 \x\ 20 \x\ 3 mm avec un trou \D6,6 ; \outil{Symétrie}.
+  \item \textbf{Aération} : fente 40 \x\ 4 mm, \outil{Répétition linéaire} \x 8, pas de 8 mm.
+  \item \textbf{Connecteurs} : 3 trous \D16 sur une face d'extrémité.
+  \item \outil{Remplacer la masse} $\approx$ 3 kg.
+\end{enumerate}
+
+\subsection*{Vérifications}
+\begin{itemize}
+  \item Électronique + 2 scanners + câblage $\leq$ \cdc{8 kg} (budget CDC).
+  \item Protection visée : IP54 pour l'électronique (CDC §5).
+\end{itemize}
+
+% =====================================================================
+\section{P17 — Pare-chocs sensible}
+
+\textbf{Matériau :} caoutchouc (apparence) \quad
+\textbf{Forme :} barre arrondie avec un contact d'arrêt. Même pièce à l'avant et à l'arrière.
+
+\subsection*{Étapes}
+\begin{enumerate}
+  \item \textbf{Profil} : sur le \outil{Plan de droite}, rectangle 30 \x\ 40 mm ; côté avant remplacé par un \outil{arc tangent}.
+  \item \textbf{Barre} : \outil{Base/Bossage extrudé}, \outil{Plan milieu}, 600 mm.
+  \item \outil{Congé} R15 sur les bouts.
+  \item \textbf{Bande de contact} : \outil{Enlèvement de matière} de 10 \x\ 10 mm sur toute la longueur \fl\ logement de la bande sensible (EX-09).
+  \item \textbf{Fixation} : 2 trous M8 borgnes, profondeur 15 mm, écartés de 400 mm.
+  \item \textbf{Apparence} : caoutchouc noir + bande jaune.
+\end{enumerate}
+
+\subsection*{Vérifications}
+\begin{itemize}
+  \item Bas du pare-chocs \cdc{$\geq$ 20 mm} du sol (par exemple de z = 40 à z = 80).
+  \item Il ne coupe pas le plan de scan des lidars.
+\end{itemize}
+
+% =====================================================================
+\section{Pièces ajoutées par le CDC (téléchargées)}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{} l Y c l @{}}
+\toprule
+\textbf{N°} & \textbf{Pièce} & \textbf{Qté} & \textbf{Réf. CDC} \\
+\midrule
+P14 & Scanner LiDAR de sécurité (SICK nanoScan3, microScan3\dots) & \textbf{2} (avant : 1) & EX-10, IF-06 \\
+P18 & Voyant d'état / colonne lumineuse & 1 & EX-11 \\
+P19 & Avertisseur sonore (buzzer) & 1 & EX-11 \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% =====================================================================
+\section{Budget de masse}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{} Y r r l @{}}
+\toprule
+\textbf{Groupe} & \textbf{Budget CDC} & \textbf{Estimation V3} & \textbf{Pièces} \\
+\midrule
+Structure, capot, jupes, soudures, visserie & 70 kg (levage compris) & $\approx$ 30 kg & P01, P02 \\
+Levage (disque, vis, écrou, moteur, colonnes) & (dans les 70 kg) & $\approx$ 13 kg & P03, P08 à P11 \\
+Batterie & 18 kg & 18 kg & P12 \\
+Motoréducteurs, motrices, suspensions & 24 kg & à vérifier & P04, P05, P06 \\
+Électronique, scanners, câblage & 8 kg & à vérifier & P13 à P16, P18, P19 \\
+Castors \x 4 & 12 kg & à vérifier & P07 \\
+\midrule
+\textbf{Total robot vide} & \cdc{$\leq$ 132 kg} & & \\
+Charge utile & 600 kg & & \\
+\textbf{Total en charge} & \textbf{732 kg} & & \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% =====================================================================
+\section{Récapitulatif}
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{} l l Y c l @{}}
+\toprule
+\textbf{N°} & \textbf{Pièce} & \textbf{Outils principaux} & \textbf{Difficulté} & \textbf{Temps} \\
+\midrule
+P01 & Cadre mécano-soudé & Construction soudée, Ajuster, Plaque, Perçage & $\bigstar\bigstar\bigstar$ & 5 à 7 h \\
+P02 & Capot + jupes & Extrusion, Tôlerie, Perçage d'assemblage & $\bigstar\bigstar$ & 2 à 3 h \\
+P03 & Disque de levage & Extrusion, Perçage (taraudage), Congé & $\bigstar$ & 1 h \\
+P06 & Support moteur + suspension & Extrusion, Perçage, Nervure & $\bigstar\bigstar\bigstar$ & 2 à 3 h \\
+P11 & Colonne de guidage & Extrusion, Filetage cosmétique & $\bigstar$ & 20 min \\
+P12 & Batterie + berceau & Extrusion, Congé, Remplacer la masse & $\bigstar$ & 45 min \\
+P13 & Boîtier électronique & Extrusion, Coque, Répétition linéaire & $\bigstar$ & 1 h \\
+P17 & Pare-chocs sensible & Arc, Extrusion, Enlèvement & $\bigstar$ & 45 min \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection*{Ordre conseillé}
+\begin{enumerate}
+  \item P03, P11 et P12 (faciles, pour prendre en main les réglages).
+  \item P01 (le cadre fixe toutes les positions).
+  \item Télécharger P08, P09, P10 et monter le levage dans un sous-assemblage.
+  \item P06 (dès que le motoréducteur P05 et la roue P04 \D200 sont téléchargés).
+  \item P13, puis P02 (le capot et les jupes dépendent du cadre, du levage et des lidars).
+  \item P17 en dernier.
+\end{enumerate}
+
+\subsection*{Mouvements dans l'URDF (mis à jour)}
+\begin{itemize}
+  \item Roues motrices : liaison \texttt{continuous}, axe à z = 100 mm, y = $\pm$260 mm.
+  \item Castors : liaison \texttt{fixed} (ou \texttt{continuous} si besoin de réalisme).
+  \item Plateau (disque) : liaison \texttt{prismatic} selon z, de 0 à 60 mm.
+  \item Suspension : non simulée dans Gazebo pour la version simplifiée.
+\end{itemize}
+
+\subsection*{Checklist pour chaque pièce}
+\begin{itemize}[label=\caseacocher]
+  \item Origine au centre et sur la face du bas.
+  \item Cotes CDC liées aux variables globales.
+  \item Esquisses entièrement contraintes (noires, pas bleues).
+  \item Matériau ou masse donnée.
+  \item Apparence (couleur) donnée.
+  \item Fichier nommé \texttt{Pxx\_nom.sldprt}.
+\end{itemize}
+
+% =====================================================================
+\appendix
+\section{Version plateau fixe du CDC (sans levage)}
+
+À utiliser si l'encadrant refuse l'écart GE-05. Changements par rapport à la V3 :
+
+\begin{center}
+\begin{tabularx}{\textwidth}{@{} >{\raggedright\arraybackslash}p{4.2cm} Y @{}}
+\toprule
+\textbf{Élément} & \textbf{Version plateau fixe (CDC)} \\
+\midrule
+P03 & \cdc{Tôle 950 \x\ 650 \x\ 4 S235JR}, fixe, dessus à 250 mm, congés R10, trous \D9 fraisés (M8), masse $\approx$ 19,4 kg \\
+P02a capot & supprimé (la tôle du plateau ferme le dessus) \\
+P08 à P11 & supprimés \\
+Dessus du cadre & 246 mm (bas du cadre à 196, traverses d'extrémité à 206) \\
+Squelette P01 & plan à 221 mm \\
+Renforts P01 & transversaux à x = $\pm$227,5 + 1 longitudinal à y = 0 (entraxe \cdc{$\leq$ 350 mm}) \\
+Cale des castors & 196 $-$ 10 $-$ $H_{castor}$ (castor de 165 mm \fl\ 21 mm) \\
+P06 & axe de roue à 96 mm sous le dessus de la platine \\
+Jupes P02b & de z = 45 à z = 245 \\
+Interférence roue / longeron & 4 mm à l'arrêt, 14 mm avec la course ; même découpe 260 \x\ 30 \\
+URDF & plateau fixe \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+% =====================================================================
+\section{Lexique}
+
+\begin{xltabular}{\textwidth}{@{} >{\bfseries}p{3.6cm} Y @{}}
+\toprule
+\textbf{Mot} & \textbf{Sens simple} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+CDC & Cahier des charges : la liste des exigences du robot. \\
+Écart & Choix de l'équipe qui ne suit pas une exigence du CDC (à faire valider). \\
+Longeron & Tube long, dans le sens de la longueur du robot. \\
+Traverse & Tube court, qui relie les deux longerons. \\
+Mécano-soudé & Pièce faite de tubes et de plaques soudés ensemble. \\
+Voie & Distance entre les roues gauche et droite. \\
+Garde au sol & Distance entre le sol et le point le plus bas du robot (sauf roues). \\
+Castor & Roue folle qui tourne librement sur un pivot. \\
+Platine & Plaque épaisse qui sert à fixer une pièce. \\
+Course & Déplacement possible (suspension ou levage). \\
+Flèche & Déformation (enfoncement) d'une pièce sous une charge. \\
+CDG & Centre de gravité. \\
+Capot & Tôle qui ferme le dessus du robot. \\
+Jupe & Tôle de protection autour du robot, sous le capot. \\
+Vis trapézoïdale & Vis à filet carré-pointu qui transforme une rotation en montée. \\
+Irréversible & La charge ne peut pas faire tourner la vis : le plateau reste en place sans frein. \\
+Renvoi d'angle & Réducteur dont l'arbre de sortie est à 90° du moteur. \\
+Pare-chocs sensible & Pare-chocs qui arrête le robot dès qu'il touche un obstacle. \\
+URDF & Fichier qui décrit le robot pour ROS 2 et Gazebo. \\
+\end{xltabular}
+
+\end{document}

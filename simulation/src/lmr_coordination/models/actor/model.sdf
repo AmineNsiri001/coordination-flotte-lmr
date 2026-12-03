@@ -1,0 +1,76 @@
+<?xml version="1.0" ?>
+<sdf version="1.9">
+  <actor name="warehouse_actor">
+    <skin>
+      <filename>model://actor/meshes/walk.dae</filename>
+      <scale>1.0</scale>
+    </skin>
+    <animation name="walk">
+      <filename>model://actor/meshes/walk.dae</filename>
+      <interpolate_x>true</interpolate_x>
+    </animation>
+    <script>
+      <loop>true</loop>
+      <delay_start>0.000000</delay_start>
+      <auto_start>true</auto_start>
+      <trajectory id="0" type="walk">
+        <waypoint>
+          <time>0.0</time>
+          <pose>0.0 0.0 1.0 0 0 1.57</pose>
+        </waypoint>
+        <waypoint>
+          <time>2.0</time>
+          <pose>0.0 2.0 1.0 0 0 1.57</pose>
+        </waypoint>
+        <waypoint>
+          <time>3.5</time>
+          <pose>1.6 2.8 1.0 0 0 0.91</pose>
+        </waypoint>
+        <waypoint>
+          <time>5.0</time>
+          <pose>2.2 4.0 1.0 0 0 1.57</pose>
+        </waypoint>
+        <waypoint>
+          <time>6.5</time>
+          <pose>1.6 5.2 1.0 0 0 2.23</pose>
+        </waypoint>
+        <waypoint>
+          <time>8.0</time>
+          <pose>0.0 6.0 1.0 0 0 1.57</pose>
+        </waypoint>
+        <waypoint>
+          <time>9.5</time>
+          <pose>0.0 6.0 1.0 0 0 -1.57</pose>
+        </waypoint>
+        <waypoint>
+          <time>11.0</time>
+          <pose>0.0 5.2 1.0 0 0 -1.57</pose>
+        </waypoint>
+        <waypoint>
+          <time>12.5</time>
+          <pose>-1.6 5.2 1.0 0 0 -2.23</pose>
+        </waypoint>
+        <waypoint>
+          <time>14.5</time>
+          <pose>-2.2 4.0 1.0 0 0 -1.57</pose>
+        </waypoint>
+        <waypoint>
+          <time>16.5</time>
+          <pose>-1.6 2.8 1.0 0 0 -0.91</pose>
+        </waypoint>
+        <waypoint>
+          <time>18.5</time>
+          <pose>0.0 2.0 1.0 0 0 -1.57</pose>
+        </waypoint>
+        <waypoint>
+          <time>21.0</time>
+          <pose>0.0 0.0 1.0 0 0 -1.57</pose>
+        </waypoint>
+        <waypoint>
+          <time>23.0</time>
+          <pose>0.0 0.0 1.0 0 0 1.57</pose>
+        </waypoint>
+      </trajectory>
+    </script>
+  </actor>
+</sdf>

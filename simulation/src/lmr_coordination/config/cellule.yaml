@@ -1,0 +1,87 @@
+# Cellule de production : points de la cellule partagés par la flotte de LMR (version Nav2).
+# Repère du monde Gazebo (entrepôt de Jasser) : sol du bâtiment à z = 0,10 m.
+# Allée centrale utilisable : x de -9,45 (étagères ouest) à +3,45 (étagères est),
+# piliers à x = -7,4 (y = 0, +-7,6, +-15).
+#
+# Les déplacements sont confiés à Nav2 (carte SLAM + AMCL) : il n'y a plus de voies
+# imposées. Les nœuds « voie » ne servent qu'à donner l'axe d'entrée de chaque poste :
+# le point d'approche est à 2 m du poste, sur la droite (nœud d'accès -> poste).
+# Les postes restent des impasses (« antennes ») : le LMR entre en marche avant sous
+# le support, lève ou pose la palette, puis ressort en marche arrière.
+
+cellule:
+  distance_securite: 1.8      # m, sous cette distance le moins prioritaire cède le passage
+  vitesse_vide: 0.8           # m/s (CDC EX-07 : <= 1,0 m/s)
+  vitesse_charge: 0.5         # m/s
+  vitesse_rotation: 0.6       # rad/s
+  hauteur_levage: 0.06        # m (CDC : course 60 mm)
+  seuil_recharge: 25          # % : sous ce seuil, le robot va à une borne après sa tâche en cours
+  seuil_reprise: 90           # % : il quitte la borne au-dessus
+
+# x, y en mètres. type : voie | poste | parking | borne
+noeuds:
+  # nœuds d'accès (donnent l'axe d'entrée des postes, parkings et bornes)
+  E3:  {x:  2.0, y:   0.0, type: voie}
+  E4:  {x:  2.0, y:   4.0, type: voie}
+  E5:  {x:  2.0, y:   8.0, type: voie}
+  H1:  {x:  0.5, y:  12.0, type: voie}
+  H2:  {x: -1.5, y:  12.0, type: voie}
+  H3:  {x: -3.5, y:  12.0, type: voie}
+  O1:  {x: -5.0, y:  10.0, type: voie}
+  O2:  {x: -5.0, y:   6.0, type: voie}
+  O3:  {x: -5.0, y:   2.0, type: voie}
+  B1:  {x: -3.0, y: -22.0, type: voie}
+  B2:  {x:  0.0, y: -22.0, type: voie}
+
+  # postes (centre du support de palette)
+  K1:  {x: -3.0, y:  10.0, type: poste}
+  K2:  {x: -3.0, y:   6.0, type: poste}
+  K3:  {x: -3.0, y:   2.0, type: poste}
+  P1:  {x:  0.0, y:   8.0, type: poste}
+  P2:  {x:  0.0, y:   4.0, type: poste}
+  P3:  {x:  0.0, y:   0.0, type: poste}
+  Q1:  {x: -3.0, y: -28.0, type: poste}
+  Q2:  {x:  0.0, y: -28.0, type: poste}
+
+  # parkings d'attente, sans charge (un par robot)
+  C1:  {x:  0.5, y:  15.0, type: parking}
+  C2:  {x: -1.5, y:  15.0, type: parking}
+  C3:  {x: -3.5, y:  15.0, type: parking}
+
+  # 2 bornes de charge pour 3 robots (hall sud-ouest, zone entièrement cartographiée)
+  A1:  {x: -6.0, y: -19.0, type: voie}     # point d'approche de S1
+  A2:  {x: -6.0, y: -21.5, type: voie}     # point d'approche de S2
+  S1:  {x: -8.0, y: -19.0, type: borne}
+  S2:  {x: -8.0, y: -21.5, type: borne}
+
+# Antennes [nœud d'accès, poste] : axe d'entrée (marche avant) et de sortie (marche arrière)
+antennes:
+  - [O1, K1]
+  - [O2, K2]
+  - [O3, K3]
+  - [E5, P1]
+  - [E4, P2]
+  - [E3, P3]
+  - [B1, Q1]
+  - [B2, Q2]
+  - [H1, C1]
+  - [H2, C2]
+  - [H3, C3]
+  - [A1, S1]
+  - [A2, S2]
+
+# Postes : rôle et palette présente au départ
+postes:
+  K1: {nom: "Stock 1",           role: stock,      palette: true}
+  K2: {nom: "Stock 2",           role: stock,      palette: true}
+  K3: {nom: "Stock 3",           role: stock,      palette: true}
+  P1: {nom: "Poste de travail 1", role: production, palette: false}
+  P2: {nom: "Poste de travail 2", role: production, palette: false}
+  P3: {nom: "Poste de travail 3", role: production, palette: true}
+  Q1: {nom: "Quai d'expédition 1", role: expedition, palette: false}
+  Q2: {nom: "Quai d'expédition 2", role: expedition, palette: false}
+
+robots:
+  r1: {parking: C1}
+  r2: {parking: C2}
+  r3: {parking: C3}

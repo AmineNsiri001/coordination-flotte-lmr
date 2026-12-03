@@ -1,0 +1,42 @@
+# --- Générés par colcon (ROS 2) ---
+simulation/build/
+simulation/install/
+simulation/log/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# --- Doublons et archives (le contenu est déjà dans Rapport/ et Conception/) ---
+*.zip
+Version_complete_PS5/
+Rapport_ps5_sources/
+Rapport_ps5.pdf
+Rapport/livrables/anciennes_versions/
+Conception/blender/versions/
+*.blend1
+
+# --- Hors dépôt : documents de tiers, notes de travail, pièces CAO ---
+Documents_reference/
+Modele rapport PS - ENISo DMA.pdf
+Dossier_technique/
+reports/
+research_notes/
+Rapport/notes/
+
+# --- LaTeX (fichiers intermédiaires) ---
+*.aux
+*.log
+*.out
+*.toc
+*.lof
+*.lot
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
+# --- Divers ---
+.claude/
+.env
+*gemini_api_key*

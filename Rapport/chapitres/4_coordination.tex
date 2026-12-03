@@ -1,0 +1,411 @@
+% =====================================================================
+%  CHAPITRE 4 — ARCHITECTURE LOGICIELLE DE COORDINATION
+% =====================================================================
+\chapter{Architecture logicielle de coordination}
+\label{chap:coordination}
+
+\section{Introduction}
+
+Trois robots qui partagent la même cellule doivent répondre à quatre questions : quel robot fait quelle tâche, par où il passe, qui passe en premier quand deux robots se croisent, et quand aller se recharger. Le chemin est calculé par Nav2 (chapitre~\ref{chap:simulation}) ; ce chapitre décrit les programmes qui répondent aux trois autres questions : le coordinateur, qui répartit les tâches, règle les croisements et partage les bornes de charge, et l'agent embarqué sur chaque robot, qui exécute les missions.
+
+Le coordinateur reçoit des ordres sous une forme structurée (JSON), qu'ils viennent d'un fichier de scénario, du formulaire manuel du tableau de bord ou du coordinateur LLM. Ce dernier, qui transforme les phrases de l'opérateur en ordres, est présenté au chapitre~\ref{chap:llm} : il passe par les mêmes contrôles que tout autre ordre.
+
+% ---------------------------------------------------------------------
+\section{Vue d'ensemble}
+% ---------------------------------------------------------------------
+
+\subsection{Organisation hiérarchique}
+
+Nous avons retenu l'organisation hiérarchique présentée au chapitre~\ref{chap:contexte} :
+\begin{itemize}
+  \item un \textbf{coordinateur central} a une vue d'ensemble de la cellule. Il reçoit les ordres, choisit le robot de chaque tâche, construit sa mission, fait céder le passage au robot le moins prioritaire quand deux robots se rapprochent, et attribue les bornes de charge ;
+  \item un \textbf{agent embarqué} par robot exécute la mission reçue : il confie chaque déplacement à la pile Nav2 de son robot, fait lui-même l'accostage sous les palettes, lève et pose les palettes, surveille ses scanners et sa batterie. C'est le seul programme qui commande les roues.
+\end{itemize}
+La figure~\ref{fig:architecture} montre les nœuds ROS~2 et les messages qu'ils échangent.
+
+\begin{figure}[!htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  bloc/.style={draw, rounded corners, minimum height=0.9cm, align=center, font=\small},
+  fleche/.style={-{Stealth}, thick},
+  lab/.style={font=\scriptsize\ttfamily, fill=white, inner sep=1pt}
+]
+\node[bloc, fill=orangeinfo!15, minimum width=3.2cm] (ordres) at (-2.4,0) {Ordres JSON\\\footnotesize scénario, opérateur,\\\footnotesize coordinateur LLM};
+\node[bloc, fill=bleuENISo!12, minimum width=5.2cm, minimum height=3.2cm] (coord) at (6.2,0) {};
+\node[font=\small\bfseries, anchor=north] at (coord.north) {Coordinateur};
+\node[font=\scriptsize, align=left, anchor=north west] at ([xshift=4pt,yshift=-18pt]coord.north west) {
+  -- admission des ordres\\
+  -- file des tâches\\
+  -- vérificateur de plan\\
+  -- affectation des robots\\
+  -- règle de priorité\\
+  -- bornes, pannes, mesures};
+\node[bloc, fill=vertok!12, minimum width=2.6cm] (a2) at (6.2,-4.2) {Agent r2};
+\node[bloc, fill=vertok!12, minimum width=2.6cm] (a1) at (2.9,-4.2) {Agent r1};
+\node[bloc, fill=vertok!12, minimum width=2.6cm] (a3) at (9.5,-4.2) {Agent r3};
+\node[bloc, fill=black!6, minimum width=12.5cm] (gz) at (6.2,-6.6) {Nav2 de chaque robot (AMCL, planificateur, contrôleur) \quad + \quad Gazebo : cellule, robots, palettes, scanners};
+\node[bloc, fill=black!4, minimum width=3.2cm] (sup) at (-2.4,-2.6) {Supervision\\\footnotesize journal, tableaux de bord};
+
+\draw[fleche] (ordres) -- node[lab, above]{/coordination/ordres} (coord);
+\draw[fleche] (coord.south west) ++(0.3,0) -- node[lab, left, pos=0.4]{/r1/mission} (a1.north);
+\draw[fleche] ([xshift=-0.3cm]coord.south) -- ([xshift=-0.3cm]a2.north);
+\draw[fleche] ([xshift=0.3cm]a2.north) -- node[lab, right]{/r2/etat} ([xshift=0.3cm]coord.south);
+\draw[fleche] (coord.south east) ++(-0.3,0) -- (a3.north);
+\draw[fleche] (coord.west) ++(0,-1) -- node[lab, above, sloped]{/coordination/etat} (sup.east);
+\draw[fleche, <->] (a1) -- (a1 |- gz.north);
+\draw[fleche, <->] (a2) -- (a2 |- gz.north);
+\draw[fleche, <->] (a3) -- (a3 |- gz.north);
+\end{tikzpicture}}
+\caption{Architecture logicielle : coordinateur central et agents embarqués}
+\label{fig:architecture}
+\end{figure}
+
+\subsection{Messages échangés}
+
+Tous les messages de coordination sont des chaînes JSON transportées par des topics ROS~2 de type \texttt{std\_msgs/String} (tableau~\ref{tab:topics}). Ce choix rend les échanges lisibles et facilite le branchement du LLM, qui produit naturellement du JSON (chapitre~\ref{chap:llm}).
+
+\begin{table}[!htbp]
+\centering
+\caption{Topics de coordination}
+\label{tab:topics}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{>{\ttfamily\small\raggedright\arraybackslash}p{5.0cm} >{\raggedright\arraybackslash}p{3.4cm} Y}
+\toprule
+\textrm{\textbf{Topic}} & \textbf{Émetteur $\to$ récepteur} & \textbf{Contenu} \\
+\midrule
+/coordination/ordres & opérateur $\to$ coordinateur & ordres de transport ou d'évacuation \\
+/rX/mission & coordinateur $\to$ agent & liste des étapes de la mission \\
+/rX/ceder & coordinateur $\to$ agent & céder le passage (oui / non) \\
+/rX/etat & agent $\to$ coordinateur & pose AMCL, état, batterie, étape atteinte, actions faites (5 Hz) \\
+/rX/navigate\_to\_pose & agent $\to$ Nav2 & action : pose à atteindre (point d'approche, parking, borne) \\
+/rX/panne & scénario $\to$ agent & panne simulée \\
+/coordination/etat & coordinateur $\to$ supervision & état des robots, des tâches et des postes (1 Hz) \\
+/coordination/journal & coordinateur $\to$ supervision & événements horodatés \\
+/coordination/evenements & coordinateur $\to$ tableau de bord & alertes et comptes rendus pour l'opérateur (panne, coincement, tâche terminée\ldots) \\
+/coordination/reponses & coordinateur $\to$ tableau de bord & réponse à un ordre identifié (acceptée ou refusée, avec la raison) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Format des ordres}
+
+Un ordre de transport indique le poste de départ, le poste d'arrivée et la priorité. Un ordre d'évacuation signale que l'opérateur a retiré un robot en panne. Deux champs sont facultatifs : \texttt{robot}, quand le robot est imposé (c'est le cas des ordres du coordinateur LLM), et \texttt{id}, qui permet au coordinateur de répondre à l'émetteur sur \texttt{/coordination/reponses}. Les ordres des scénarios d'essai n'ont pas ces champs et suivent exactement le chemin décrit dans ce chapitre.
+
+\begin{lstlisting}[caption={Exemples d'ordres JSON}, label={lst:ordres}]
+{"type": "transport", "source": "K1", "destination": "P1", "priorite": "normale"}
+{"type": "transport", "source": "P3", "destination": "Q1", "priorite": "urgente"}
+{"type": "evacuer", "robot": "r2"}
+{"type": "transport", "source": "K2", "destination": "P2", "priorite": "normale", "robot": "r3", "id": "llm-12-1"}
+\end{lstlisting}
+
+Quand le robot est imposé, la tâche l'attend s'il est occupé ; s'il tombe en panne ou part se recharger avant, ce choix est abandonné et la tâche suit l'affectation normale. Une tâche urgente ne peut alors préempter que le robot choisi.
+
+% ---------------------------------------------------------------------
+\section{Cycle de vie d'une tâche}
+% ---------------------------------------------------------------------
+
+Chaque ordre accepté devient une \emph{tâche}, qui passe par les états de la figure~\ref{fig:etats_tache}.
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[
+  etat/.style={draw, rounded corners, minimum width=2.2cm, minimum height=0.8cm, align=center, font=\small},
+  fleche/.style={-{Stealth}, thick},
+  lab/.style={font=\scriptsize, align=center}
+]
+\node[etat, fill=black!5] (ordre) at (0,0) {ordre reçu};
+\node[etat, fill=rougeko!12] (refusee) at (0,-2) {refusée};
+\node[etat, fill=orangeinfo!15] (attente) at (3.3,0) {en attente};
+\node[etat, fill=bleuENISo!12] (affectee) at (6.6,0) {affectée};
+\node[etat, fill=bleuENISo!25] (encours) at (9.9,0) {en cours};
+\node[etat, fill=vertok!15] (terminee) at (13.2,0) {terminée};
+\node[etat, fill=rougeko!12] (bloquee) at (9.9,-2) {bloquée};
+
+\draw[fleche] (ordre) -- node[lab, left]{admission\\refusée} (refusee);
+\draw[fleche] (ordre) -- (attente);
+\draw[fleche] (attente) -- node[lab, above]{robot\\choisi} (affectee);
+\draw[fleche] (affectee) -- node[lab, above]{palette\\levée} (encours);
+\draw[fleche] (encours) -- node[lab, above]{palette\\posée} (terminee);
+\draw[fleche] (affectee.south) to[bend left=25] node[lab, below]{panne ou préemption} (attente.south);
+\draw[fleche] (encours) -- node[lab, right]{panne ou robot\\coincé chargé} (bloquee);
+\end{tikzpicture}
+\caption{États successifs d'une tâche}
+\label{fig:etats_tache}
+\end{figure}
+
+Une tâche affectée peut revenir en attente tant que la palette n'a pas été levée : c'est le cas lors d'une panne du robot ou d'une préemption par une tâche urgente. Une fois la palette levée, la tâche ne peut plus changer de robot ; si celui-ci tombe en panne ou reste coincé, elle est bloquée et demande une intervention (section~\ref{sec:bloque}).
+
+% ---------------------------------------------------------------------
+\section{Contrôles avant exécution}
+\label{sec:controles}
+% ---------------------------------------------------------------------
+
+Un ordre ou un plan erroné ne doit jamais atteindre les robots. Les contrôles sont faits à deux niveaux.
+
+\subsection{Niveau 1 : admission de l'ordre}
+
+À la réception d'un ordre, le coordinateur vérifie qu'il a un sens dans l'état actuel de la cellule :
+\begin{itemize}
+  \item les deux postes existent dans la cellule ;
+  \item une palette se trouve au poste de départ, ou y est attendue (une autre tâche l'y apporte) ;
+  \item cette palette n'est pas déjà demandée par une autre tâche ;
+  \item le poste d'arrivée est libre, ou va se libérer (sa palette est déjà demandée ailleurs) ;
+  \item le poste d'arrivée n'est pas déjà réservé par une autre tâche.
+\end{itemize}
+Si un contrôle échoue, l'ordre est refusé et la raison est écrite dans le journal. Sinon, la tâche est créée et ses deux postes sont réservés. Un ordre d'évacuation n'est accepté que pour un robot en panne ou coincé : le retrait d'un robot de la cellule est irréversible.
+
+Ces règles permettent de donner d'un coup des ordres qui dépendent les uns des autres. Par exemple, l'ordre « P1 $\to$ Q2 » peut être donné alors que la palette n'est pas encore arrivée en P1 : la tâche reste en attente jusqu'à ce qu'elle y soit posée.
+
+\subsection{Niveau 2 : vérificateur de plan}
+
+Avant d'affecter une tâche à un robot, le coordinateur construit la mission complète de ce robot (section~\ref{sec:missions}) et la soumet au \textbf{vérificateur de plan}. Celui-ci fait trois contrôles (tableau~\ref{tab:verificateur}).
+
+\begin{table}[!htbp]
+\centering
+\caption{Contrôles du vérificateur de plan}
+\label{tab:verificateur}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{c >{\raggedright\arraybackslash}p{4cm} Y}
+\toprule
+\textbf{N°} & \textbf{Contrôle} & \textbf{Refus si\ldots} \\
+\midrule
+1 & État du robot & le robot est en panne ou hors service \\
+2 & Postes & le poste de départ n'a pas de palette ou le poste d'arrivée est occupé \\
+3 & Énergie & la batterie descendrait sous 15~\% avant le retour au parking \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Énergie.} Le vérificateur estime l'énergie de toute la mission avec les mêmes coefficients que le modèle de batterie (tableau~\ref{tab:batterie}) et exige une réserve de 15~\% à l'arrivée au parking. Les distances sont estimées à vol d'oiseau, multipliées par 1,3 pour tenir compte des détours de Nav2.
+
+\paragraph{Contrôle à blanc.} Le vérificateur peut aussi être interrogé sans rien créer : un message \texttt{\{"type": "verifier\_plan"\}} contient une liste d'ordres, et le coordinateur répond, pour chacun, s'il serait accepté et sinon pourquoi (postes, palettes déjà demandées, robot choisi en panne, en recharge ou à batterie insuffisante). C'est ce contrôle qu'utilise le coordinateur LLM avant de montrer un plan à l'opérateur (chapitre~\ref{chap:llm}).
+
+\paragraph{Pas de prévision des conflits.} Dans la première version du projet, les robots suivaient un graphe de voies : le vérificateur connaissait leurs horaires de passage et pouvait prévoir les conflits. Avec Nav2, le chemin n'est connu qu'au départ et change dès qu'un obstacle apparaît. Nous avons donc retiré cette prévision : les croisements sont réglés pendant l'exécution, par la règle de priorité de la section~\ref{sec:trafic}.
+
+% ---------------------------------------------------------------------
+\section{Construction des missions}
+\label{sec:missions}
+% ---------------------------------------------------------------------
+
+\subsection{Étapes d'une mission}
+
+Une mission est une liste d'étapes. Chaque étape donne une pose à atteindre (position et cap, dans le repère de la carte), la manière d'y aller et une action éventuelle à l'arrivée. Il y a trois manières d'aller :
+\begin{itemize}
+  \item \textbf{aller} : déplacement libre confié à Nav2, vers le point d'approche d'un poste, un parking ou une borne ;
+  \item \textbf{accoster} : entrée en marche avant sous le support du poste, faite par l'agent (section~\ref{sec:agent}) ;
+  \item \textbf{sortir} : retour en marche arrière jusqu'au point d'approche.
+\end{itemize}
+et quatre actions : \emph{lever}, \emph{poser} (4~s chacune), \emph{garer} (arrêt sur un parking) et \emph{charger} (arrêt sur une borne : seul endroit où la batterie remonte).
+
+\subsection{Mission de transport}
+
+Une mission de transport enchaîne :
+\begin{center}
+position actuelle $\to$ poste de départ (\emph{aller}, \emph{accoster}, \emph{lever}, \emph{sortir}) $\to$ poste d'arrivée (\emph{aller}, \emph{accoster}, \emph{poser}, \emph{sortir}) $\to$ parking (\emph{garer})
+\end{center}
+
+\subsection{Estimation des durées}
+
+Pour choisir le robot (section~\ref{sec:affectation}), le coordinateur estime l'heure d'arrivée à chaque étape. Sans connaître le chemin que prendra Nav2, il utilise une estimation simple : la durée d'un déplacement Nav2 vaut
+\begin{equation}
+  t = \frac{1{,}3\, d}{v} + 8~\text{s}
+\end{equation}
+où $d$ est la distance à vol d'oiseau, 1,3 un facteur de détour, $v$ la vitesse (0,8~m/s à vide, 0,5~m/s chargé) et 8~s le temps des rotations sur place au départ et à l'arrivée. Un accostage compte pour 18~s et une sortie pour 12~s. Ces durées ne servent qu'à comparer les robots entre eux ; les durées réelles sont mesurées dans les essais.
+
+\subsection{Greffe d'une mission}
+
+Un robot qui vient de poser une palette rentre vers son parking. S'il reçoit une nouvelle tâche pendant ce retour, il serait inutile de le renvoyer d'abord au parking. La nouvelle mission est donc \emph{greffée} sur l'ancienne : on garde les étapes déjà faites, et la nouvelle mission part de la dernière étape atteinte. Si le robot est sous un support ou en train d'en sortir, la greffe se fait après la sortie : un robot ne repart jamais d'un poste sans en être ressorti. Le même mécanisme sert à envoyer un robot à une borne de charge et à la préemption (section~\ref{sec:degrade}).
+
+% ---------------------------------------------------------------------
+\section{Affectation des tâches}
+\label{sec:affectation}
+% ---------------------------------------------------------------------
+
+Chaque seconde, le coordinateur reprend la file des tâches en attente, les urgentes d'abord, puis par ordre d'arrivée. Une tâche n'est traitée que si sa palette est au poste de départ et si le poste d'arrivée est libre.
+
+\paragraph{Robots candidats.} Un robot est candidat s'il est libre ou en train de rentrer au parking, s'il fonctionne et si sa batterie atteint au moins 25~\% (seuil de recharge). Pour une tâche urgente, si aucun robot n'est disponible, les robots préemptables deviennent candidats (section~\ref{sec:degrade}).
+
+\paragraph{Coût d'un robot.} Pour chaque candidat, le coordinateur construit la mission et la fait contrôler par le vérificateur. Le coût d'un plan accepté est $\text{ETA}_{\text{prise}}$, le temps prévu pour atteindre la palette.
+
+\paragraph{Deux stratégies.} Deux règles d'affectation sont disponibles, pour pouvoir les comparer :
+\begin{itemize}
+  \item \textbf{« plus proche »} (par défaut) : la tâche va au robot de coût minimal, c'est-à-dire celui qui peut prendre la palette le plus tôt. Il s'agit d'une proximité en temps, et non en distance : un robot qui doit d'abord sortir d'un poste ou finir de poser une palette est pénalisé ;
+  \item \textbf{FIFO} : la tâche va au premier candidat dont le plan est accepté, dans l'ordre des noms des robots, sans comparer les coûts. C'est la règle la plus simple possible.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Gestion du trafic}
+\label{sec:trafic}
+% ---------------------------------------------------------------------
+
+\subsection{Trois niveaux de protection}
+
+Avec Nav2, chaque robot évite déjà les obstacles qu'il voit : les autres robots apparaissent dans ses cartes de coût et son chemin les contourne. Mais deux robots qui s'évitent chacun de leur côté peuvent hésiter, se gêner ou se retrouver face à face dans un passage étroit. Nous avons donc trois niveaux de protection, du plus global au plus local :
+\begin{enumerate}
+  \item la \textbf{règle de priorité} du coordinateur, qui décide qui passe en premier quand deux robots se rapprochent ;
+  \item l'\textbf{évitement de Nav2}, qui contourne les obstacles, y compris un robot arrêté ;
+  \item l'\textbf{arrêt de sécurité} commandé par les scanners de chaque robot.
+\end{enumerate}
+
+\subsection{Règle de priorité}
+
+Dix fois par seconde, le coordinateur examine chaque paire de robots. Quand deux robots sont à moins de la distance de sécurité de 1,8~m (section~\ref{sec:distance_secu}), le \textbf{moins prioritaire cède le passage} : le coordinateur lui envoie l'ordre \texttt{ceder}, son agent annule le but Nav2 en cours et immobilise le robot. Une cession n'est demandée que si elle a un sens :
+\begin{itemize}
+  \item le robot qui cède est en déplacement Nav2 (on n'interrompt pas un accostage, une levée ou une sortie de poste) ;
+  \item l'autre robot est en mouvement ;
+  \item l'un des deux roule vers l'autre (sa direction de marche fait moins de 70° avec la direction de l'autre robot). Deux robots côte à côte qui s'éloignent ne se gênent pas.
+\end{itemize}
+
+L'ordre de priorité est le même pour tous :
+\begin{enumerate}
+  \item un robot chargé passe avant un robot à vide : il transporte 600~kg, freine moins vite, et sa palette déborde du robot (jusqu'à 27~cm sur les côtés) ;
+  \item une tâche urgente passe avant une tâche normale ;
+  \item à égalité, le robot dont la tâche a été affectée le plus tôt passe en premier ;
+  \item un robot sans tâche passe en dernier.
+\end{enumerate}
+
+\paragraph{Fin d'une cession.} Le robot reprend sa route, et son agent renvoie le but à Nav2, dès que l'une de ces conditions est remplie : l'autre robot est à plus de 2,3~m (1,8~m plus une marge de 0,5~m pour éviter les reprises trop rapides), l'autre robot s'est arrêté, ou la cession dure depuis 15~s. Dans ce dernier cas, il n'a plus à céder devant ce robot pendant 20~s : Nav2 le contourne.
+
+\subsection{Prévention des blocages}
+
+Un interblocage se produit quand deux robots s'attendent mutuellement. Plusieurs choix l'évitent :
+\begin{itemize}
+  \item l'ordre de priorité est total et le même pour tous : dans une paire, un seul robot cède ;
+  \item un robot qui cède n'en fait pas céder un autre, et la durée d'une cession est bornée à 15~s ;
+  \item les postes sont des impasses courtes : un robot n'y reste que le temps de lever ou poser sa palette ;
+  \item si Nav2 abandonne un but (chemin bloqué), l'agent le relance après 3~s ; après trois abandons de suite, le robot se déclare bloqué et le coordinateur lui vient en aide (section~\ref{sec:bloque}) ;
+  \item \textbf{dégagement} : deux robots peuvent se retrouver très près l'un de l'autre, par exemple quand l'un sort d'un poste en marche arrière juste devant l'autre. Le contrôleur de Nav2 refuse alors de faire tourner l'un ou l'autre sur place, car son emprise toucherait celle de l'autre robot, et plus rien ne bouge. Quand deux robots à moins de 1,8~m restent tous deux immobiles en pleine navigation pendant 10~s, le coordinateur insère dans la mission du moins prioritaire une étape \emph{dégager} : le robot avance ou recule de 1,2~m en ligne droite, sans tourner, du côté qui l'éloigne de l'autre (en surveillant ses scanners), puis reprend sa mission.
+\end{itemize}
+Nous n'avons pas démontré formellement l'absence d'interblocage, mais aucun n'a été observé dans les essais, y compris l'essai d'endurance de sept tâches enchaînées (chapitre~\ref{chap:essais}).
+
+\subsection{Dernière barrière : l'arrêt de sécurité}
+
+La règle de priorité et l'évitement de Nav2 sont des protections \emph{logicielles}. Les scanners de chaque robot forment une dernière barrière, locale : l'agent relaie la commande de Nav2 vers les roues seulement si la zone de protection devant le robot (dans son sens de marche) est libre. Sinon, il arrête le robot. La longueur de cette zone augmente avec la vitesse $v$ :
+\begin{equation}
+  L = 0{,}25 + \frac{v^2}{2 \times 0{,}8} + 0{,}2\,|v| \quad \text{(m)}
+\end{equation}
+soit une marge fixe, la distance de freinage et la distance parcourue en 0,2~s de réaction. Quand le robot est chargé, la zone prend la largeur de la palette (1,2~m), que les scanners ne voient pas puisqu'elle est au-dessus d'eux. Dans un fonctionnement normal, cette barrière ne devrait presque jamais servir : c'est ce que vérifient les essais.
+
+% ---------------------------------------------------------------------
+\section{L'agent embarqué}
+\label{sec:agent}
+% ---------------------------------------------------------------------
+
+Chaque robot exécute un agent qui tourne à 20~Hz. Il prend sa pose dans l'arbre des repères (pose estimée par AMCL) et exécute les étapes de sa mission l'une après l'autre.
+
+\paragraph{Aller.} L'agent envoie la pose de l'étape à Nav2 (action \texttt{navigate\_to\_pose}). La commande de vitesse calculée par Nav2 ne va pas directement aux roues : elle passe par l'agent, qui applique l'arrêt de sécurité, limite la vitesse de rotation à 0,3~rad/s quand le robot est chargé, et coupe tout quand le robot doit céder le passage. L'étape est atteinte quand Nav2 annonce le but atteint (à 10~cm et 0,1~rad près).
+
+\paragraph{Accoster.} Nav2 ne sait pas entrer sous une palette : il n'y a qu'une vingtaine de centimètres de marge de chaque côté entre le robot et les murets du support, alors que la localisation est précise à une dizaine de centimètres. L'agent fait donc l'accostage lui-même, en se repérant sur le support :
+\begin{enumerate}
+  \item il cherche les deux murets dans son scan : de chaque côté de son axe, il garde les points les plus proches de l'axe, tranche de 10~cm par tranche de 10~cm, et ajuste une droite sur chaque muret. Il en déduit la ligne médiane du support et la distance au milieu du support ;
+  \item il tourne sur place jusqu'à être parallèle aux murets ;
+  \item il avance à 0,2~m/s au plus en visant, par poursuite pure, un point de la ligne médiane situé 0,8~m devant lui :
+  \begin{equation}
+    \omega = \frac{2\, v\, y_c}{l_d^2}, \qquad l_d = 0{,}8~\text{m}
+  \end{equation}
+  où $y_c$ est l'écart latéral de ce point dans le repère du robot ;
+  \item il s'arrête au milieu du support. Quand il est trop engagé pour voir les murets, il termine la distance restante à l'odométrie.
+\end{enumerate}
+Une mesure des murets est rejetée si elle éloigne le milieu du support de plus de 10~cm par rapport à ce que prévoit l'odométrie depuis la mesure précédente : c'est le signe qu'un objet étranger, par exemple un robot qui passe devant le support, est pris pour un bout de muret. Le robot continue alors à l'odométrie. Pendant l'entrée, la zone de protection est réduite à une bande centrale de 40~cm, pour que les murets, attendus de chaque côté, n'arrêtent pas un robot légèrement décalé. Si le robot reste arrêté plus de 15~s, il recule de 50~cm et recommence (trois essais au plus).
+
+\paragraph{Levée et pose.} Arrivé au milieu du support, le robot mesure son \textbf{erreur d'accostage} (distance entre sa position vraie et le centre du poste, pour les essais seulement), puis monte ou descend son plateau en 4~s. Après une levée, il publie l'emprise et la limite de vitesse du robot chargé (chapitre~\ref{chap:simulation}).
+
+\paragraph{Sortir.} Le robot recule en ligne droite, à l'odométrie, jusqu'au point d'approche, en restant parallèle aux murets tant qu'il les voit.
+
+\paragraph{Compte rendu.} Cinq fois par seconde, l'agent publie son état : pose AMCL, pose vraie (pour les mesures), vitesse, état (déplacement, cession, accostage, sortie, levage, arrêt de sécurité, charge, panne\ldots), batterie, dernière étape atteinte, actions effectuées et nombre de relances de Nav2.
+
+% ---------------------------------------------------------------------
+\section{Situations dégradées}
+\label{sec:degrade}
+% ---------------------------------------------------------------------
+
+\paragraph{Tâche urgente et préemption.} Une tâche urgente passe en tête de file. Si les trois robots sont occupés, le coordinateur peut reprendre un robot qui va chercher une palette pour une tâche normale, à condition qu'il ne soit pas déjà en train d'entrer sous cette palette. La tâche normale retourne en file d'attente. La nouvelle mission est greffée \emph{avant} toute levée déjà autorisée, pour que le robot ne lève jamais la palette d'une tâche qui lui a été retirée.
+
+\paragraph{Panne d'un robot.} Quand un robot signale une panne :
+\begin{itemize}
+  \item si sa palette n'est pas encore levée, la tâche est remise en file et confiée à un autre robot ;
+  \item si la palette est sur le robot, la tâche est bloquée : une intervention humaine est nécessaire.
+\end{itemize}
+Le robot en panne reste un obstacle : les autres robots le voient dans leurs cartes de coût et Nav2 le contourne.
+
+\paragraph{Évacuation.} Quand l'opérateur a retiré le robot en panne, il envoie un ordre d'évacuation. Le coordinateur supprime alors le robot de la simulation et ne le compte plus dans la flotte.
+
+\paragraph{Retard réseau.} Pour tester l'effet d'un Wi-Fi lent, un paramètre de latence retarde l'envoi de chaque mission aux robots.
+
+\subsection{Robot bloqué : silence et coincement}
+\label{sec:bloque}
+
+Un robot peut cesser d'avancer sans signaler de panne. Nous distinguons deux cas, traités différemment.
+
+\paragraph{Robot qui ne répond plus.} Si le coordinateur ne reçoit plus l'état d'un robot pendant \textbf{5~s} (programme planté, liaison Wi-Fi perdue), il le traite comme un robot en panne : sa tâche est réaffectée si la palette n'est pas levée, bloquée sinon. Un robot muet n'est plus candidat. S'il répond de nouveau, il reprend : avec une palette levée, il termine la tâche qui était bloquée ; à vide, il rentre à son parking et redevient disponible.
+
+\paragraph{Robot coincé.} Un robot peut rester bloqué par un mur ou un obstacle imprévu, sans autre robot à proximité (sinon, c'est la règle de priorité et le dégagement qui s'appliquent). Le coordinateur considère qu'un robot en route est coincé dans trois cas :
+\begin{itemize}
+  \item il est immobile depuis \textbf{15~s} ;
+  \item il n'a pas gagné 0,5~m vers son but depuis \textbf{30~s}, par exemple parce qu'il tourne autour d'un obstacle ;
+  \item Nav2 a abandonné son but trois fois de suite.
+\end{itemize}
+Le coordinateur l'aide alors : le robot recule ou avance d'un mètre au plus vers l'espace libre vu par ses scanners, ses cartes de coût sont effacées et son but est renvoyé à Nav2. Il fait au plus \textbf{deux aides}, à 30~s d'écart. Si le robot est toujours coincé \textbf{60~s} après la première aide, le coordinateur passe la main (\emph{escalade}) : à vide, la tâche est réaffectée et le robot renvoyé à son parking ; chargé, il est arrêté et sa tâche bloquée, en attendant l'opérateur. L'alerte apparaît dans le tableau de bord.
+
+Deux réglages évitent les fausses alertes. D'abord, une aide est liée au but en cours : un robot qui oscille autour d'un obstacle en se rapprochant un peu n'est considéré comme sorti d'affaire que s'il atteint son but ou s'en approche d'un mètre de plus que jamais ; sans cela, chaque petit rapprochement remettait les aides à zéro et l'escalade n'arrivait qu'après 260~s. Ensuite, à moins de 2~m du but, un robot qui tourne sur place (rotation récente, moins de 0,3~m parcourus en 10~s) s'aligne avant l'accostage : ce n'est pas un coincement. Ce cas avait provoqué une aide à tort dans un essai nominal.
+
+
+% ---------------------------------------------------------------------
+\section{Partage des bornes de charge}
+\label{sec:recharge}
+% ---------------------------------------------------------------------
+
+La cellule a deux bornes de charge pour trois robots (chapitre~\ref{chap:simulation}). Le coordinateur les partage selon la recharge automatique à seuils du MR-Q3-600D :
+\begin{enumerate}
+  \item un robot dont la batterie passe sous \textbf{25~\%} n'est plus candidat aux nouvelles tâches, mais il \textbf{termine sa tâche en cours} : on n'abandonne pas une palette en route ;
+  \item dès qu'il n'a plus de tâche (palette posée, retour au parking ou attente au parking), il demande une borne. Les demandes sont servies dans l'ordre d'arrivée (file FIFO) ;
+  \item si une borne est libre, elle lui est réservée et une mission vers cette borne est greffée sur la sienne (action \emph{charger}). Sinon, il continue vers son parking et y attend son tour ;
+  \item arrivé sur la borne, il se recharge. À \textbf{90~\%}, il libère la borne, retourne à son parking et redevient candidat ; la borne passe au premier robot de la file.
+\end{enumerate}
+
+Un robot qui va vers une borne, attend une borne ou se recharge n'est jamais candidat. Le vérificateur reste une protection supplémentaire : un robot à 26~\% ne reçoit pas une mission qui le ferait descendre sous 15~\%.
+
+% ---------------------------------------------------------------------
+\section{Supervision et mesures}
+% ---------------------------------------------------------------------
+
+\paragraph{Journal et fichiers de résultats.} Le coordinateur écrit chaque événement (tâche créée, affectation, palette levée, cession de passage, mise en charge, panne\ldots) dans le journal et dans un fichier \texttt{evenements.csv}. Il enregistre aussi la position de chaque robot toutes les 0,5~s (\texttt{positions.csv}), puis, à la fin, le bilan des tâches (\texttt{taches.csv}) et un résumé des indicateurs (\texttt{resume.json}). Un programme d'analyse produit les figures du chapitre~\ref{chap:essais} à partir de ces fichiers.
+
+\paragraph{Tableaux de bord.} Deux outils permettent de suivre la flotte en direct :
+\begin{itemize}
+  \item un tableau de bord en terminal, qui affiche l'état des robots et des tâches ;
+  \item un tableau de bord web, qui affiche un plan 2D de la cellule mis à jour en direct, l'état des robots et des tâches, le journal et les alertes, et qui permet d'envoyer un ordre à la main ou en langage courant. Il est présenté au chapitre~\ref{chap:llm}.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Tests unitaires}
+% ---------------------------------------------------------------------
+
+Les fonctions qui ne dépendent pas de la simulation (description de la cellule, missions, vérificateur, règle de priorité, robot bloqué, coordinateur LLM) sont couvertes par 39 tests unitaires, exécutés avec pytest. Ils passent tous.
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Tests unitaires}
+\label{tab:tests}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{2.4cm} Y}
+\toprule
+\textbf{Partie} & \textbf{Ce qui est vérifié} \\
+\midrule
+Cellule & chaque poste, parking et borne a un axe d'entrée ; il y a deux bornes pour trois robots, assez éloignées l'une de l'autre ; les seuils de recharge sont cohérents avec la réserve du vérificateur ; chaque point d'approche est à 2~m du poste, dans l'axe \\
+Missions & une mission de transport est complète (aller, accoster, sortir ; lever, poser, garer) ; seule une borne recharge le robot ; les durées estimées sont croissantes et un trajet chargé coûte plus d'énergie qu'à vide \\
+Vérificateur & un plan valide est accepté ; un plan est refusé si la source est vide ou la destination occupée, si le robot est en panne, si la batterie est insuffisante \\
+Priorité & un robot à vide cède à un robot chargé ; une tâche normale cède à une tâche urgente ; à égalité, la tâche affectée la première passe ; deux robots qui s'éloignent ne déclenchent pas de cession \\
+Robot bloqué & un robot muet est traité comme en panne, puis reprend sa tâche bloquée s'il répond de nouveau ; un robot coincé reçoit deux aides puis l'escalade (tâche réaffectée à vide, bloquée chargé) ; une oscillation ne remet pas les aides à zéro ; une rotation près du but n'est pas un coincement ; pas d'aide si un autre robot est proche \\
+Coordinateur LLM (faux LLM) & ordre construit à partir de la réponse ; poste ou robot inventé refusé ; distances données dans la consigne ; refus du vérificateur renvoyé au LLM, deux corrections au plus ; contrôle à blanc sans création de tâche ; robot choisi en panne ou en recharge refusé, choix abandonné s'il le devient ; évacuation réservée aux robots en panne ; réponse à un ordre identifié \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ---------------------------------------------------------------------
+\section{Conclusion}
+% ---------------------------------------------------------------------
+
+L'architecture repose sur un partage clair des rôles. Le coordinateur décide : il contrôle les ordres, choisit les robots, fait céder le passage et partage les bornes de charge. Nav2 calcule les chemins et évite les obstacles. Les agents exécutent, font l'accostage fin sous les palettes et rendent compte. La sécurité entre robots repose sur trois niveaux : la règle de priorité, l'évitement de Nav2, puis l'arrêt de sécurité des scanners. Un robot qui ne répond plus ou reste coincé est détecté, aidé puis remplacé. Enfin, tout ordre passe par deux niveaux de contrôle avant d'atteindre un robot, ce qui permet de brancher un LLM sans lui faire aveuglément confiance : c'est l'objet du chapitre suivant.

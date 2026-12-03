@@ -1,0 +1,10 @@
+# Tâche urgente : les 3 robots sont occupés par des tâches normales quand l'ordre urgent
+# arrive. Le coordinateur reprend un robot qui n'a pas encore levé sa palette
+# (préemption) ; la tâche normale retourne en file et sera faite ensuite.
+duree_max: 1200
+batteries: {r1: 90, r2: 85, r3: 80}
+evenements:
+  - {t: 0,  ordre: {type: transport, source: K1, destination: P1, priorite: normale}}
+  - {t: 0,  ordre: {type: transport, source: K2, destination: P2, priorite: normale}}
+  - {t: 0,  ordre: {type: transport, source: K3, destination: Q2, priorite: normale}}
+  - {t: 15, ordre: {type: transport, source: P3, destination: Q1, priorite: urgente}}

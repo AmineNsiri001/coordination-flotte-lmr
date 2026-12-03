@@ -1,0 +1,42 @@
+<?xml version="1.0" ?>
+<!-- Palette chargée de 600 kg (charge utile maximale du CDC, EX-01/EX-02).
+     Socle 1,2 x 1,2 x 0,15 m + colis 1,0 x 1,0 x 0,8 m. Origine sous le socle.
+     Posée sur un support : z = 0,38 m, soit 0,28 m au-dessus du sol du bâtiment ;
+     le LMR (0,25 m) passe dessous et la soulève de 3 cm avec sa course de 60 mm.
+     Visuels opaques (le LMR est caché dessous pendant le transport). -->
+<sdf version="1.9">
+  <model name="palette_600kg">
+    <static>false</static>
+    <link name="link">
+      <inertial>
+        <pose>0 0 0.40 0 0 0</pose>
+        <mass>600</mass>
+        <inertia>
+          <ixx>110</ixx><iyy>110</iyy><izz>144</izz>
+          <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz>
+        </inertia>
+      </inertial>
+      <collision name="socle_col">
+        <pose>0 0 0.075 0 0 0</pose>
+        <geometry><box><size>1.2 1.2 0.15</size></box></geometry>
+        <surface><friction><ode><mu>1.0</mu><mu2>1.0</mu2></ode></friction></surface>
+      </collision>
+      <visual name="socle_vis">
+        <pose>0 0 0.075 0 0 0</pose>
+        <geometry><box><size>1.2 1.2 0.15</size></box></geometry>
+        <material><ambient>0.82 0.71 0.45 1</ambient><diffuse>0.82 0.71 0.45 1</diffuse></material>
+        <cast_shadows>true</cast_shadows>
+      </visual>
+      <collision name="colis_col">
+        <pose>0 0 0.55 0 0 0</pose>
+        <geometry><box><size>1.0 1.0 0.8</size></box></geometry>
+      </collision>
+      <visual name="colis_vis">
+        <pose>0 0 0.55 0 0 0</pose>
+        <geometry><box><size>1.0 1.0 0.8</size></box></geometry>
+        <material><ambient>0.80 0.50 0.20 1</ambient><diffuse>0.80 0.50 0.20 1</diffuse></material>
+        <cast_shadows>true</cast_shadows>
+      </visual>
+    </link>
+  </model>
+</sdf>

@@ -1,0 +1,107 @@
+<?xml version="1.0" ?>
+<!-- FICHIER GÉNÉRÉ par scripts/generer_monde.py à partir de config/cellule.yaml : ne pas éditer à la main.
+     Base : entrepôt de Jasser (from_jasser/warehouse_world/my_world.sdf).
+     Différences : palettes 1,2 x 1,2 m de 600 kg (CDC EX-01) sur 8 postes, marquage du graphe de voies,
+     piéton qui traverse la voie est (passage piéton y = -10), robots ajoutés au lancement. -->
+<sdf version="1.9">
+  <world name="cellule">
+    <physics name="1ms" type="ode">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+    </physics>
+    <scene>
+      <shadows>true</shadows>
+      <ambient>0.5 0.5 0.5 1</ambient>
+    </scene>
+
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
+    <plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors">
+      <render_engine>ogre2</render_engine>
+    </plugin>
+
+    <light type="directional" name="sun">
+      <cast_shadows>true</cast_shadows>
+      <pose>0 0 10 0 0 0</pose>
+      <diffuse>0.9 0.9 0.9 1</diffuse>
+      <direction>-0.3 0.2 -0.9</direction>
+    </light>
+
+    <!-- sols (repris de Jasser : le maillage du bâtiment est une coque trop fine) -->
+    <model name="ground_collision">
+      <static>true</static>
+      <link name="link">
+        <collision name="collision">
+          <geometry><plane><normal>0 0 1</normal><size>300 300</size></plane></geometry>
+          <surface><friction><ode><mu>1.0</mu><mu2>1.0</mu2></ode></friction></surface>
+        </collision>
+      </link>
+    </model>
+    <model name="building_floor_collision">
+      <static>true</static>
+      <pose>0 0 0.05 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry><box><size>30 50 0.10</size></box></geometry>
+          <surface><friction><ode><mu>1.0</mu><mu2>1.0</mu2></ode></friction></surface>
+        </collision>
+      </link>
+    </model>
+    <model name="loading_apron">
+      <static>true</static>
+      <pose>2.75 -28.5 0.05 0 0 0</pose>
+      <link name="link">
+        <collision name="collision">
+          <geometry><box><size>20.5 7.0 0.10</size></box></geometry>
+          <surface><friction><ode><mu>1.0</mu><mu2>1.0</mu2></ode></friction></surface>
+        </collision>
+        <visual name="visual">
+          <pose>0 0 -0.001 0 0 0</pose>
+          <geometry><box><size>20.5 7.0 0.10</size></box></geometry>
+          <material><ambient>0.55 0.55 0.53 1</ambient><diffuse>0.62 0.62 0.60 1</diffuse></material>
+        </visual>
+      </link>
+    </model>
+
+    <include>
+      <uri>model://warehouse</uri>
+      <pose>0 0 0 0 0 0</pose>
+      <name>warehouse</name>
+    </include>
+
+    <include><uri>model://big_shelf</uri><pose>-10 8 0 0 0 0</pose><name>big_shelf_1</name></include>
+    <include><uri>model://big_shelf</uri><pose>5 8 0 0 0 0</pose><name>big_shelf_2</name></include>
+    <include><uri>model://big_shelf</uri><pose>10 8 0 0 0 0</pose><name>big_shelf_3</name></include>
+    <include><uri>model://big_shelf</uri><pose>-10 -8 0 0 0 0</pose><name>big_shelf_4</name></include>
+    <include><uri>model://big_shelf</uri><pose>5 -8 0 0 0 0</pose><name>big_shelf_5</name></include>
+    <include><uri>model://big_shelf</uri><pose>10 -8 0 0 0 0</pose><name>big_shelf_6</name></include>
+
+    <!-- piéton : traverse la voie est au passage piéton (y = -10), aller-retour toutes les 20 s -->
+    <actor name="pieton">
+      <skin><filename>model://actor/meshes/walk.dae</filename><scale>1.0</scale></skin>
+      <animation name="walk">
+        <filename>model://actor/meshes/walk.dae</filename>
+        <interpolate_x>true</interpolate_x>
+      </animation>
+      <script>
+        <loop>true</loop>
+        <delay_start>0</delay_start>
+        <auto_start>true</auto_start>
+        <trajectory id="0" type="walk">
+          <waypoint><time>0</time><pose>0.0 -10 1.0 0 0 0</pose></waypoint>
+          <waypoint><time>6</time><pose>0.0 -10 1.0 0 0 0</pose></waypoint>
+          <waypoint><time>10</time><pose>3.2 -10 1.0 0 0 0</pose></waypoint>
+          <waypoint><time>10.5</time><pose>3.2 -10 1.0 0 0 3.1416</pose></waypoint>
+          <waypoint><time>16.5</time><pose>3.2 -10 1.0 0 0 3.1416</pose></waypoint>
+          <waypoint><time>20.5</time><pose>0.0 -10 1.0 0 0 3.1416</pose></waypoint>
+          <waypoint><time>21</time><pose>0.0 -10 1.0 0 0 0</pose></waypoint>
+        </trajectory>
+      </script>
+    </actor>
+
+    <!-- ================= CELLULE (générée) ================= -->
+<!--CELLULE-->
+
+  </world>
+</sdf>

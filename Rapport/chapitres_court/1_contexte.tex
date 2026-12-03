@@ -1,0 +1,152 @@
+% =====================================================================
+%  CHAPITRE 1 — CONTEXTE, ÉTAT DE L'ART ET BESOIN (version courte)
+% =====================================================================
+\chapter{Contexte, état de l'art et besoin}
+\label{chap:contexte}
+
+\section{Introduction}
+
+Ce chapitre fait le point sur ce qui existe déjà : les robots mobiles de manutention, les méthodes de coordination d'une flotte de robots et les travaux récents qui utilisent un LLM pour commander des robots. Il se termine par les exigences du système de coordination et par les choix qui en découlent.
+
+\section{Les robots mobiles de manutention}
+
+On trouve trois grandes familles de robots mobiles dans les usines (tableau~\ref{tab:familles}).
+
+\begin{table}[!htbp]
+\centering
+\caption{Les trois familles de robots mobiles d'usine}
+\label{tab:familles}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{>{\bfseries\raggedright\arraybackslash}p{2.4cm} Y Y Y}
+\toprule
+ & AGV & AMR & LMR (notre robot) \\
+\midrule
+Navigation & Chemin fixe au sol & Libre, sur une carte & QR codes au sol ou carte \\
+Obstacle & S'arrête & Le contourne & S'arrête ou le contourne \\
+Forme & Variable & Variable & Plate, avec plateau élévateur \\
+Charge & Portée ou tirée & Selon le modèle & Soulevée par-dessous \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Un LMR (\emph{Latent Mobile Robot}) travaille en quatre temps : il se glisse sous la charge, lève son plateau pour la décoller du sol, la transporte jusqu'au poste demandé, puis la pose et repart.
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Comparaison de robots mobiles existants}
+\label{tab:robots}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\linewidth}{>{\bfseries\raggedright\arraybackslash}p{2.6cm} c c c c Y}
+\toprule
+Robot & Charge & Taille (L×l×h) & Vitesse max. & Levage & Type \\
+\midrule
+Geek+ P800R \cite{geekplus} & 1000 kg & 1095×830×195 mm & 2 m/s & 55 mm & Latent \\
+Hikrobot MR-Q3-600D \cite{hikrobot} & 600 kg & 950×650×250 mm & 2 m/s & 60 mm & Latent \\
+MiR500 \cite{mirrobot} & 500 kg & 1350×920×320 mm & 2 m/s & Aucun & AMR à plateau \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Nous avons retenu comme référence le \textbf{Hikrobot MR-Q3-600D} (tableau~\ref{tab:robots}, figure~\ref{fig:q3vues}) : c'est un vrai robot latent industriel, sa charge de 600~kg convient aux palettes d'une cellule de production et son encombrement est adapté à une petite cellule. Aucun modèle de simulation de ce robot n'existant, l'équipe a conçu son propre robot en s'en inspirant (chapitre~\ref{chap:conception}). Pour tous les points que le cahier des charges laisse ouverts, nous avons suivi une règle simple : \textbf{faire comme le robot réel}.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.7\linewidth]{q3_600_vues.jpg}
+\caption{Robot latent Hikrobot de la gamme Q3-600, vu de l'arrière et de l'avant \cite{imgq3}}
+\label{fig:q3vues}
+\end{figure}
+
+\section{Coordination d'une flotte de robots}
+
+\subsection{Organisation de l'équipe de robots}
+
+Il existe trois façons d'organiser une équipe de robots (tableau~\ref{tab:archi}). Nous avons retenu l'organisation \textbf{hiérarchique}.
+
+\begin{table}[!htbp]
+\centering
+\caption{Les trois façons d'organiser une équipe de robots}
+\label{tab:archi}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{>{\bfseries\raggedright\arraybackslash}p{2.4cm} Y Y Y}
+\toprule
+ & Centralisée & Décentralisée & Hiérarchique \\
+\midrule
+Principe & Un coordinateur décide de tout. & Chaque robot décide seul. & Un coordinateur répartit les tâches, chaque robot gère ses déplacements. \\
+Avantage & Vision d'ensemble & Pas de point de panne unique & Réunit les deux avantages \\
+Limite & Tout s'arrête si le coordinateur tombe. & Aucune vision d'ensemble & Plus long à mettre en place \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Répartition des tâches et circulation}
+
+Répartir le travail entre plusieurs robots se fait en trois étapes \cite{gerkey2004} : découper la demande en tâches simples, attribuer chaque tâche à un robot, puis fixer leur ordre. Les méthodes classiques (enchères, optimisation, règle « le robot libre le plus proche prend la tâche ») fonctionnent bien, mais exigent des tâches écrites dans un format fixe : elles ne comprennent pas une phrase comme « apporte la palette du stock 3 au poste 2 en priorité ».
+
+Pour que plusieurs robots partagent le même espace, on combine en général : le calcul commun des chemins de tous les robots \cite{sharon2015cbs}, la réservation de zones, des priorités aux croisements et l'évitement local des obstacles. Les systèmes industriels et l'outil libre de référence de ROS~2, Open-RMF \cite{openrmf}, s'appuient souvent sur un \emph{graphe de voies} : un plan simplifié de la cellule, comparable à un plan de métro, dont chaque robot réserve les points. Notre première version fonctionnait ainsi ; la version finale laisse les robots circuler librement sur une carte et règle les croisements par une règle de priorité (chapitres~\ref{chap:simulation} et~\ref{chap:coordination}).
+
+\section{LLM et robotique}
+
+Un LLM comprend le langage courant et peut transformer une demande en une suite d'étapes. Mais il peut aussi se tromper avec assurance (« hallucination »), ne pas répondre deux fois de la même façon et mettre plusieurs secondes à répondre. Il ne doit donc jamais commander directement des robots de 600~kg : il faut lui imposer un format de réponse et faire vérifier chacune de ses propositions. Le tableau~\ref{tab:travaux} résume les principaux travaux.
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Principaux travaux sur les LLM et les robots}
+\label{tab:travaux}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\linewidth}{>{\bfseries\raggedright\arraybackslash}p{2.7cm} c Y Y}
+\toprule
+Travail & Robots & Principe & Limite \\
+\midrule
+SayCan \cite{saycan} & 1 & Le LLM propose des actions, le robot garde celles qu'il peut réaliser. & Un seul robot. \\
+Code as Policies \cite{codeaspolicies} & 1 & Le LLM écrit le programme du robot. & Un code faux part directement au robot. \\
+LLM+P \cite{llmp} & 1 & Le LLM traduit la demande, un planificateur classique calcule le plan. & Un seul robot. \\
+SMART-LLM \cite{smartllm} & Plusieurs & Le LLM découpe la tâche et la répartit entre les robots. & Aucun contrôle du plan, pas de réaction aux pannes. \\
+Verifier-Mediated \cite{verifier} & Plusieurs & Un vérificateur contrôle les chemins proposés par le LLM. & Porte sur les chemins, pas sur la répartition des tâches. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Deux idées s'en dégagent : il vaut mieux confier au LLM la \emph{traduction} de la demande qu'un calcul précis, et un \emph{vérificateur} indépendant est indispensable dès que plusieurs robots partagent un espace. Aucun de ces travaux ne réunit plusieurs robots, un contrôle systématique des plans et une application à une cellule de production : c'est la place de notre projet.
+
+\section{Exigences du système de coordination}
+\label{sec:exigences}
+
+Les exigences mécaniques du robot font l'objet du cahier des charges (chapitre~\ref{chap:conception}), qui s'appuie sur les normes ISO 3691-4 \cite{iso3691}, ISO 12100 \cite{iso12100}, ISO 13849-1 \cite{iso13849} et IEC 60529 \cite{iec60529}. Ces normes concernent le robot réel ; la simulation ne prétend pas les vérifier. Le tableau~\ref{tab:exigences} donne les exigences propres au système de coordination.
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Exigences du système de coordination}
+\label{tab:exigences}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\linewidth}{>{\bfseries\raggedright\arraybackslash}p{1.5cm} >{\raggedright\arraybackslash}p{4.2cm} Y}
+\toprule
+Réf. & Exigence & Critère de validation \\
+\midrule
+EC-01 & Transporter les palettes demandées & toutes les tâches valides sont terminées, la palette est posée au bon poste \\
+EC-02 & Répartir automatiquement les tâches & aucune intervention humaine pour choisir le robot \\
+EC-03 & Éviter toute collision entre robots & distance entre centres toujours $\geq$ 1,8~m \\
+EC-04 & Éviter les blocages & aucun interblocage, y compris sur une longue série de tâches \\
+EC-05 & Traiter les tâches urgentes en priorité & une tâche urgente est prise en charge même si tous les robots sont occupés \\
+EC-06 & Réagir à la panne d'un robot & une tâche non commencée est réaffectée ; les autres robots ne heurtent pas le robot en panne \\
+EC-07 & Refuser les ordres impossibles & un ordre incohérent n'atteint jamais un robot, et la raison du refus est donnée \\
+EC-08 & Gérer l'énergie & aucune mission n'est lancée si la batterie ne suffit pas \\
+EC-09 & Tolérer un réseau lent & fonctionnement sûr avec un retard de 0,5~s puis 2~s \\
+EC-10 & Accepter des ordres venant d'un LLM & format d'ordre structuré (JSON), contrôle de chaque ordre, confirmation par l'opérateur \\
+EC-11 & Mesurer les performances & fichiers de résultats et figures produits automatiquement \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Choix retenus}
+
+\begin{itemize}
+  \item un \textbf{LMR inspiré du Hikrobot MR-Q3-600D}, transportant des palettes de 600~kg ;
+  \item une \textbf{organisation hiérarchique} : un coordinateur central répartit les tâches, décide qui passe en premier quand deux robots se croisent et partage les bornes de charge ; chaque robot exécute ses déplacements ;
+  \item une \textbf{navigation sur carte}, comme le MR-Q3-600D en version laser : la cellule est cartographiée une fois, puis chaque robot s'y repère et s'y déplace avec Nav2, le module de navigation standard de ROS~2 ;
+  \item un \textbf{vérificateur} qui contrôle chaque ordre et chaque plan avant exécution ;
+  \item \textbf{ROS~2 et Gazebo} pour la simulation : Gazebo est le simulateur conçu pour fonctionner avec ROS~2, et son moteur physique simule réellement le levage d'une palette de 600~kg ;
+  \item un \textbf{LLM encadré} : il transforme les phrases de l'opérateur en ordres et choisit les robots, mais chaque plan est contrôlé par le vérificateur puis confirmé par l'opérateur. Le trafic, les bornes et les pannes restent gérés par des algorithmes classiques, prévisibles et testables.
+\end{itemize}

@@ -1,0 +1,15 @@
+# Endurance : 7 tâches enchaînées données d'un coup, avec dépendances entre elles.
+#  - T5 attend la palette apportée en P1 par T1, T6 celle apportée en P2 par T2,
+#    T7 celle apportée en Q1 par T3 ;
+#  - T4 et T6, T7 attendent que leur poste de destination soit d'abord vidé.
+# Vérifie qu'il n'y a ni blocage ni interblocage sur une longue durée.
+duree_max: 2400
+batteries: {r1: 95, r2: 95, r3: 95}
+evenements:
+  - {t: 0, ordre: {type: transport, source: K1, destination: P1, priorite: normale}}
+  - {t: 0, ordre: {type: transport, source: K2, destination: P2, priorite: normale}}
+  - {t: 0, ordre: {type: transport, source: P3, destination: Q1, priorite: normale}}
+  - {t: 1, ordre: {type: transport, source: K3, destination: P3, priorite: normale}}
+  - {t: 1, ordre: {type: transport, source: P1, destination: Q2, priorite: normale}}
+  - {t: 1, ordre: {type: transport, source: P2, destination: K1, priorite: normale}}
+  - {t: 1, ordre: {type: transport, source: Q1, destination: K2, priorite: normale}}

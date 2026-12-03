@@ -1,0 +1,689 @@
+% =====================================================================
+%  État de l'art — Version 4
+%  Projet semestriel 5 — ENISo, Génie Mécatronique
+%  Coordination de robots mobiles latents (LMR) par LLM
+%  Images attendues dans le dossier images/ :
+%    logo_eniso.png, logo_dma.png, q3_600_vues.jpg, q3_600_profil.png
+% =====================================================================
+\documentclass[11pt,a4paper]{article}
+
+% ---------- Langue et encodage ----------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+
+% ---------- Mise en page ----------
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{setspace}
+\setstretch{1.15}
+\usepackage{parskip}
+\usepackage{fancyhdr}
+
+% ---------- Tableaux, figures, couleurs ----------
+\usepackage{graphicx}
+\graphicspath{{images/}}
+\usepackage{float}
+\usepackage[font=small, labelfont=bf]{caption}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xltabular}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{amssymb}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,babel}
+\usepackage{hyperref}
+
+\definecolor{bleuENISo}{RGB}{20,60,120}
+\definecolor{vertok}{RGB}{30,130,60}
+\definecolor{orangeinfo}{RGB}{220,120,20}
+\definecolor{rougeko}{RGB}{190,40,40}
+
+\hypersetup{colorlinks=true, linkcolor=bleuENISo, urlcolor=bleuENISo, citecolor=bleuENISo}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\setlist{nosep}
+
+% « Tableau » au lieu de « Table »
+\addto\captionsfrench{%
+  \renewcommand{\tablename}{Tableau}%
+  \renewcommand{\listtablename}{Liste des tableaux}%
+  \renewcommand{\listfigurename}{Liste des figures}%
+}
+
+% ---------- En-tête / pied de page ----------
+\setlength{\headheight}{14pt}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small État de l'art — V4}
+\rhead{\small PS5 — ENISo}
+\cfoot{\thepage}
+
+% =====================================================================
+\begin{document}
+
+% ---------------------------------------------------------------------
+%  PAGE DE GARDE
+% ---------------------------------------------------------------------
+\begin{titlepage}
+\centering
+\includegraphics[height=3.2cm]{logo_eniso.png}
+\hspace{2.5cm}
+\includegraphics[height=3.2cm]{logo_dma.png}
+
+\vfill
+{\large École Nationale d'Ingénieurs de Sousse (ENISo)\par}
+{\large Département Génie Mécatronique\par}
+\vfill
+{\Large Projet semestriel 5\par}
+\vspace{0.8cm}
+{\color{bleuENISo}\rule{\linewidth}{1pt}\par}
+\vspace{0.5cm}
+{\huge\bfseries État de l'art\par}
+\vspace{0.5cm}
+{\Large Une équipe de robots mobiles latents (LMR)\\ coordonnée par un LLM\par}
+\vspace{0.5cm}
+{\color{bleuENISo}\rule{\linewidth}{1pt}\par}
+\vfill
+{\large Version 4\par}
+\vfill
+\begin{tabular}{ll}
+\textbf{Étudiants :} & Jebali Adim, Nsiri Amine, Selmi Eya, Shaaben Jasser \\[4pt]
+\textbf{Encadrant :} & M. Radhouane Sghir \\[4pt]
+\textbf{Année :} & 2026--2027 \\
+\end{tabular}
+\vfill
+\end{titlepage}
+
+\tableofcontents
+\clearpage
+\listoffigures
+\vspace{1cm}
+\listoftables
+\clearpage
+
+% ---------------------------------------------------------------------
+\section*{Introduction}
+\addcontentsline{toc}{section}{Introduction}
+% ---------------------------------------------------------------------
+
+Dans beaucoup d'ateliers, un robot est affecté à une seule tâche. S'il tombe en panne, la tâche s'arrête, et le moindre changement oblige à le reprogrammer.
+
+Nous proposons de remplacer ce fonctionnement par une équipe de 3 à 6 robots mobiles latents (LMR) identiques. Ces robots transportent des étagères entre les postes d'une cellule de production. L'opérateur leur donne des ordres en langage courant, dans un chatbot. Un LLM découpe chaque demande en tâches simples et choisit quel robot fait quoi. Tout le projet se déroule en simulation, avec ROS 2 et Gazebo.
+
+La question centrale est la suivante : comment un LLM, qui peut se tromper et répondre lentement, peut-il organiser le travail de plusieurs robots sans provoquer de collision ni de blocage ?
+
+Ce document fait le point sur ce qui existe déjà. Il présente d'abord le type de robot et le modèle retenu, puis l'organisation de l'équipe, la gestion du trafic, les LLM et les outils de simulation. Il se termine par la place de notre projet par rapport aux travaux existants.
+
+% ---------------------------------------------------------------------
+\section{Lexique}
+% ---------------------------------------------------------------------
+
+{\renewcommand{\arraystretch}{1.25}
+\begin{xltabular}{\linewidth}{>{\bfseries}p{3.6cm} Y}
+\caption{Lexique des termes utilisés}\label{tab:lexique} \\
+\toprule
+Terme & Définition \\
+\midrule
+\endfirsthead
+\toprule
+Terme & Définition \\
+\midrule
+\endhead
+\bottomrule
+\endlastfoot
+\multicolumn{2}{l}{\textit{Robots}} \\
+AGV & Chariot automatique qui suit un chemin fixe tracé au sol. \\
+AMR & Robot mobile qui choisit seul son chemin et contourne les obstacles. \\
+LMR & \emph{Latent Mobile Robot}. Robot plat qui se glisse sous une étagère ou une palette, la soulève et la déplace. \\
+Course de levage & Hauteur dont le plateau du robot peut monter. \\
+Roue folle & Petite roue libre, non motorisée, qui porte le robot. \\
+Cinématique différentielle & Le robot tourne en faisant tourner ses deux roues motrices à des vitesses différentes. \\
+\midrule
+\multicolumn{2}{l}{\textit{Capteurs et électronique}} \\
+Lidar & Capteur laser qui mesure la distance aux objets autour du robot. \\
+IMU & Capteur qui mesure les accélérations et les rotations du robot. \\
+Codeur & Capteur qui compte les tours d'un moteur. \\
+Variateur & Carte qui règle la vitesse d'un moteur. \\
+BMS & Carte qui surveille et protège la batterie. \\
+\midrule
+\multicolumn{2}{l}{\textit{Logiciels}} \\
+ROS 2 & Ensemble d'outils logiciels standard pour programmer des robots. \\
+Gazebo & Simulateur 3D de robots qui tient compte de la physique. \\
+Nav2 & Module de ROS 2 qui calcule le chemin du robot et lui fait éviter les obstacles. \\
+URDF & Fichier qui décrit le robot (pièces, roues, capteurs) pour la simulation. \\
+Open-RMF & Outil libre de ROS 2 qui gère le trafic et les tâches d'une flotte de robots. \\
+\midrule
+\multicolumn{2}{l}{\textit{Intelligence artificielle}} \\
+LLM & \emph{Large Language Model}. Intelligence artificielle qui comprend et rédige du texte. \\
+API & Accès par Internet qui permet à notre programme d'interroger le LLM. \\
+JSON & Format de texte structuré, facile à lire pour un programme. \\
+Hallucination & Réponse fausse que le LLM invente tout en ayant l'air sûr de lui. \\
+\midrule
+\multicolumn{2}{l}{\textit{Organisation}} \\
+MRTA & \emph{Multi-Robot Task Allocation}. Répartition des tâches entre plusieurs robots. \\
+MAPF & \emph{Multi-Agent Path Finding}. Calcul des chemins de plusieurs robots pour qu'ils ne se gênent pas. \\
+Graphe de voies & Plan simplifié de la cellule : des points (postes, croisements) reliés par des couloirs. \\
+\end{xltabular}
+}
+
+% ---------------------------------------------------------------------
+\section{Pourquoi plusieurs robots ?}
+% ---------------------------------------------------------------------
+
+\begin{table}[H]
+\centering
+\caption{Un robot seul face à une équipe de robots}
+\label{tab:equipe}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{Y Y}
+\toprule
+\textbf{Un robot, une tâche} & \textbf{Une équipe de robots} \\
+\midrule
+Une panne arrête la tâche. & Un autre robot reprend la tâche. \\
+Une seule tâche est faite à la fois. & Plusieurs tâches avancent en parallèle. \\
+Chaque changement demande une reprogrammation. & Les nouvelles tâches sont données en langage courant. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Une équipe de robots a cependant besoin d'un coordinateur qui répartit le travail et évite que les robots se gênent. Dans notre projet, ce rôle revient au LLM.
+
+% ---------------------------------------------------------------------
+\section{Notre type de robot : le LMR}
+% ---------------------------------------------------------------------
+
+\subsection{AGV, AMR et LMR}
+
+On trouve trois grandes familles de robots mobiles dans les usines (tableau~\ref{tab:familles}).
+
+\begin{table}[H]
+\centering
+\caption{Les trois familles de robots mobiles d'usine}
+\label{tab:familles}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{>{\bfseries}p{2.6cm} Y Y Y}
+\toprule
+ & AGV & AMR & \textcolor{bleuENISo}{LMR (notre robot)} \\
+\midrule
+Navigation & Chemin fixe au sol & Libre, sur une carte & QR codes au sol ou carte \\
+Obstacle & S'arrête & Le contourne & S'arrête ou le contourne \\
+Forme & Variable & Variable & Plate, avec plateau élévateur \\
+Charge & Portée ou tirée & Selon le modèle & Soulevée par-dessous \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Comment travaille un LMR}
+\begin{enumerate}
+  \item Le robot se glisse sous l'étagère.
+  \item Il lève son plateau et l'étagère décolle du sol.
+  \item Il transporte l'étagère jusqu'au poste demandé.
+  \item Il baisse son plateau, pose l'étagère et repart.
+\end{enumerate}
+
+% ---------------------------------------------------------------------
+\section{Robots existants et choix du modèle}
+% ---------------------------------------------------------------------
+
+Nous avons comparé les robots selon cinq critères : la charge, la taille, la vitesse, la course de levage et l'existence d'un modèle de simulation (tableau~\ref{tab:robots}).
+
+\begin{table}[H]
+\centering
+\small
+\caption{Comparaison de robots mobiles existants}
+\label{tab:robots}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\linewidth}{>{\bfseries}p{2.6cm} c c c c Y}
+\toprule
+Robot & Charge & Taille (L×l×h) & Vitesse & Levage & Modèle de simulation \\
+\midrule
+Geek+ P800R \cite{geekplus} & 1000 kg & 1095×830×195 mm & 2 m/s chargé & 55 mm & Non \\
+Hikrobot Q3-600 \cite{hikrobot} & 600 kg & non publiée & 1,8 m/s chargé & 60 mm & Non \\
+MiR100 \cite{mirrobot} & 100 kg & 890×580×352 mm & 1,5 m/s & Aucun & Oui \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Nous avons retenu le \textbf{Hikrobot Q3-600} (figures~\ref{fig:q3vues} et~\ref{fig:q3profil}). C'est un vrai robot latent industriel. Sa charge de 600 kg suffit largement pour les étagères d'une cellule de production, et sa taille est plus adaptée à une petite cellule que celle du Geek+ P800R. Le MiR100 a l'avantage d'avoir déjà un modèle de simulation, mais il ne sait pas soulever une charge : ce n'est pas un LMR.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\linewidth]{q3_600_vues.jpg}
+\caption{Le Hikrobot Q3-600, vu de l'arrière (à gauche) et de l'avant (à droite) \cite{imgq3}}
+\label{fig:q3vues}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.5\linewidth]{q3_600_profil.png}
+\caption{Le Hikrobot Q3-600 vu de profil, avec son plateau élévateur \cite{imgq3}}
+\label{fig:q3profil}
+\end{figure}
+
+Aucun modèle de simulation du Q3-600 n'existe. Nous allons donc réaliser nous-mêmes sa conception mécanique et son fichier URDF, à partir des données du constructeur.
+
+% ---------------------------------------------------------------------
+\section{Conception de notre LMR}
+% ---------------------------------------------------------------------
+
+Cette partie décrit le robot tel que nous allons le modéliser. Elle s'appuie sur le Q3-600 et sur l'architecture habituelle des robots latents.
+
+\subsection{Dimensions principales}
+
+\begin{table}[H]
+\centering
+\caption{Dimensions et performances du Hikrobot Q3-600}
+\label{tab:dimensions}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{lc}
+\toprule
+Grandeur & Valeur \\
+\midrule
+Charge maximale & 600 kg \\
+Course de levage & 60 mm \\
+Vitesse en charge & 1,8 m/s \\
+Rayon de braquage & 0 (le robot tourne sur place) \\
+Longueur × largeur × hauteur & à relever sur la fiche constructeur \\
+Diamètre des roues motrices & à relever sur la fiche constructeur \\
+Masse à vide & à relever sur la fiche constructeur \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Mécanique}
+Le robot repose sur un châssis bas et rigide. Deux roues motrices placées au centre le font avancer et tourner sur place, et quatre roues folles aux coins le portent. Un moteur dédié lève le plateau. Chaque moteur est équipé d'un réducteur et d'un codeur.
+
+\subsection{Architecture électrique}
+La batterie alimente deux circuits : les moteurs d'un côté, l'électronique de l'autre. Un arrêt d'urgence coupe la puissance des moteurs en cas de danger (figure~\ref{fig:elec}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  bloc/.style={draw, rounded corners, minimum width=2.6cm, minimum height=0.9cm, align=center, fill=bleuENISo!8, font=\small},
+  fleche/.style={-{Stealth}, thick}
+]
+\node[bloc] (bat) {Batterie\\lithium};
+\node[bloc, right=0.8cm of bat] (bms) {BMS};
+\node[bloc, right=0.8cm of bms] (au) {Arrêt d'urgence\\+ fusible};
+\node[bloc, below=1.1cm of au] (var) {3 variateurs};
+\node[bloc, below=1.1cm of var] (mot) {2 moteurs de roues\\+ 1 moteur de levage};
+\node[bloc, below=1.1cm of bms] (dcdc) {Convertisseur\\de tension};
+\node[bloc, below=1.1cm of dcdc] (pc) {Ordinateur\\et capteurs};
+\node[bloc, below=1.1cm of bat] (chg) {Station\\de charge};
+
+\draw[fleche] (bat) -- (bms);
+\draw[fleche] (bms) -- (au);
+\draw[fleche] (au) -- (var);
+\draw[fleche] (var) -- (mot);
+\draw[fleche] (au) -- (dcdc);
+\draw[fleche] (dcdc) -- (pc);
+\draw[fleche] (chg) -- (bat);
+\end{tikzpicture}
+\caption{Architecture électrique de notre LMR}
+\label{fig:elec}
+\end{figure}
+
+\subsection{Commande et capteurs}
+Un ordinateur embarqué fait tourner ROS 2 et Nav2. Il envoie les consignes de vitesse à une carte de commande qui pilote les moteurs. Le robot communique avec le coordinateur par Wi-Fi.
+
+Pour se repérer et voir les obstacles, le robot utilise un lidar, une IMU et les codeurs des roues. Le Q3-600 réel lit aussi des QR codes collés au sol avec une caméra tournée vers le bas. En simulation, nous remplaçons ce système par Nav2 et le lidar.
+
+\subsection{Sécurité}
+Le robot s'arrête de lui-même quand un obstacle est trop proche, et il porte un bouton d'arrêt d'urgence. Ce type de robot doit respecter la norme ISO 3691-4 \cite{iso3691}.
+
+\subsection{Modèle de simulation}
+Le robot sera décrit dans un fichier URDF, puis simulé dans Gazebo. Un modèle simple de batterie, qui se vide en fonction du travail effectué, complète ce modèle.
+
+% ---------------------------------------------------------------------
+\section{Organisation de l'équipe de robots}
+% ---------------------------------------------------------------------
+
+Il existe trois façons d'organiser une équipe de robots (tableau~\ref{tab:archi}).
+
+\begin{table}[H]
+\centering
+\caption{Les trois façons d'organiser une équipe de robots}
+\label{tab:archi}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{>{\bfseries}p{2.6cm} Y Y Y}
+\toprule
+ & Centralisée & Décentralisée & Hiérarchique \\
+\midrule
+Principe & Un coordinateur décide de tout. & Chaque robot décide seul. & Un coordinateur répartit les tâches, chaque robot gère ses déplacements. \\
+Avantage & Vision d'ensemble & Pas de point de panne unique & Réunit les deux avantages \\
+Limite & Tout s'arrête si le coordinateur tombe. & Aucune vision d'ensemble & Plus long à mettre en place \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Nous avons choisi l'organisation \textbf{hiérarchique}. La figure~\ref{fig:archi} la résume.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  bloc/.style={draw, rounded corners, minimum width=4.2cm, minimum height=0.8cm, align=center, font=\small},
+  fleche/.style={-{Stealth}, thick}
+]
+\node[bloc, fill=orangeinfo!15] (chat) {Chatbot};
+\node[bloc, fill=bleuENISo!12, below=0.6cm of chat] (llm) {Coordinateur LLM};
+\node[bloc, fill=vertok!12, below=0.6cm of llm] (verif) {Vérificateur de plan};
+\node[bloc, below=0.6cm of verif, minimum width=1.6cm] (r2) {Robot 2};
+\node[bloc, left=0.4cm of r2, minimum width=1.6cm] (r1) {Robot 1};
+\node[bloc, right=0.4cm of r2, minimum width=1.6cm] (rn) {Robot N};
+\node[draw, dashed, rounded corners, right=0.8cm of llm, align=center, font=\small] (etat) {État partagé\\\footnotesize positions, batteries,\\\footnotesize postes, pannes};
+
+\draw[fleche] (chat) -- (llm);
+\draw[fleche] (llm) -- (verif);
+\draw[fleche] (verif) -- (r1);
+\draw[fleche] (verif) -- (r2);
+\draw[fleche] (verif) -- (rn);
+\draw[dashed] (etat) -- (llm);
+\end{tikzpicture}
+\caption{Architecture hiérarchique retenue}
+\label{fig:archi}
+\end{figure}
+
+Le LLM décide qui fait quoi, sans urgence de temps. Le vérificateur contrôle chaque plan avant qu'il soit exécuté. Chaque robot se déplace seul avec Nav2. Le LLM ne commande donc jamais directement les moteurs.
+
+% ---------------------------------------------------------------------
+\section{Répartition des tâches}
+% ---------------------------------------------------------------------
+
+Répartir le travail entre plusieurs robots se fait en trois étapes \cite{gerkey2004} :
+\begin{enumerate}
+  \item découper la demande en tâches simples (décomposition) ;
+  \item attribuer chaque tâche à un robot (allocation) ;
+  \item fixer l'ordre des tâches (ordonnancement).
+\end{enumerate}
+
+Les méthodes classiques sont les enchères, l'optimisation mathématique et des règles simples comme « le robot libre le plus proche prend la tâche ». Elles fonctionnent bien, mais elles exigent des tâches écrites dans un format fixe. Elles ne savent pas traiter une phrase comme « apporte l'étagère 3 au poste B en priorité ». C'est ce manque que le LLM vient combler.
+
+% ---------------------------------------------------------------------
+\section{Collisions et embouteillages}
+% ---------------------------------------------------------------------
+
+\subsection{Méthodes existantes}
+Pour que plusieurs robots partagent le même espace, on combine en général quatre techniques :
+\begin{itemize}
+  \item calculer ensemble les chemins de tous les robots (MAPF) \cite{sharon2015cbs} ;
+  \item réserver une zone, pour qu'un seul robot à la fois occupe un couloir ;
+  \item fixer des priorités aux croisements ;
+  \item laisser chaque robot éviter seul les obstacles imprévus, comme le fait Nav2.
+\end{itemize}
+
+\subsection{Le graphe de voies}
+Un graphe de voies est un plan simplifié de la cellule, comparable à un plan de métro (figure~\ref{fig:graphe}). Les points sont les postes, les croisements et la station de charge. Les traits sont les couloirs. Chaque robot réserve les points et les couloirs de son trajet, avec une heure de passage. Si deux robots réservent le même endroit au même moment, il y a conflit.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  poste/.style={draw, rounded corners, fill=bleuENISo!12, minimum width=1.4cm, minimum height=0.7cm, font=\small},
+  croix/.style={draw, circle, fill=orangeinfo!25, minimum size=0.55cm, font=\scriptsize},
+  voie/.style={thick}
+]
+\node[poste] (A) at (0,0) {Poste A};
+\node[croix] (X1) at (3,0) {X1};
+\node[poste] (B) at (6,0) {Poste B};
+\node[poste] (C) at (3,-2) {Contrôle};
+\node[croix] (X2) at (6,-2) {X2};
+\node[poste] (Ch) at (9,-2) {Charge};
+\draw[voie] (A) -- (X1) -- (B);
+\draw[voie] (X1) -- (C);
+\draw[voie] (B) -- (X2) -- (Ch);
+\draw[voie] (C) -- (X2);
+\end{tikzpicture}
+\caption{Exemple de graphe de voies d'une cellule}
+\label{fig:graphe}
+\end{figure}
+
+Les robots latents industriels circulent déjà de cette façon, sur une grille de QR codes collés au sol.
+
+\subsection{Open-RMF}
+Open-RMF \cite{openrmf} est l'outil libre de référence de ROS 2 pour gérer une flotte de robots. Il repose sur un graphe de voies commun à tous les robots. Chaque robot y annonce son trajet prévu, et Open-RMF détecte puis règle les conflits entre trajets. Il répartit aussi les tâches par enchères. En revanche, ces tâches doivent être écrites dans un format fixe : Open-RMF ne comprend pas le langage courant.
+
+\subsection{Nos choix}
+Nous retenons le \textbf{graphe de voies}, parce que c'est le seul moyen de vérifier un plan avant de l'exécuter. Avec une carte libre, on ne sait pas à l'avance par où chaque robot passera. Le graphe permet aussi de repérer immédiatement un poste inventé par le LLM, puisque ce poste n'existe pas dans le graphe.
+
+Nous \textbf{nous inspirons d'Open-RMF} sans l'utiliser directement. Il est trop lourd à mettre en place en 14 semaines, mais son principe de réservation sur un graphe est éprouvé. Notre vérificateur en reprend une version simplifiée.
+
+\subsection{Exemple}
+L'opérateur écrit : « Apporte l'étagère du poste A au poste B, et ramène l'étagère du contrôle au poste B. » Le LLM propose le plan du tableau~\ref{tab:exemple}.
+
+\begin{table}[H]
+\centering
+\caption{Premier plan proposé par le LLM}
+\label{tab:exemple}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{l l l}
+\toprule
+Robot & Trajet & Passage au croisement X1 \\
+\midrule
+Robot 1 & A $\rightarrow$ X1 $\rightarrow$ B & de 10 s à 15 s \\
+Robot 2 & Contrôle $\rightarrow$ X1 $\rightarrow$ B & de 12 s à 17 s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Les deux robots occupent X1 entre 12 s et 15 s. Le vérificateur \textcolor{rougeko}{\textbf{rejette}} le plan et l'explique au LLM. Celui-ci corrige : le robot 2 attend 6 s avant de partir et passe en X1 de 18 s à 23 s. Le nouveau plan ne contient plus de conflit, le vérificateur l'\textcolor{vertok}{\textbf{accepte}} et les robots partent.
+
+% ---------------------------------------------------------------------
+\section{Les LLM : forces et limites}
+% ---------------------------------------------------------------------
+
+\begin{table}[H]
+\centering
+\caption{Forces et limites des LLM}
+\label{tab:llm}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{Y Y}
+\toprule
+\textbf{Forces} & \textbf{Limites} \\
+\midrule
+Comprend le langage courant & Peut inventer une réponse fausse (hallucination) \\
+Découpe un problème en étapes & Ne donne pas toujours la même réponse \\
+S'adapte aux situations nouvelles & Met plusieurs secondes à répondre \\
+Peut répondre au format JSON & Chaque requête est payante \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Pour limiter ces risques, nous imposons au LLM une réponse au format JSON, nous faisons vérifier chacun de ses plans, et nous ne lui donnons jamais le contrôle direct des moteurs.
+
+% ---------------------------------------------------------------------
+\section{Travaux existants sur les LLM et les robots}
+% ---------------------------------------------------------------------
+
+Le tableau~\ref{tab:travaux} présente les principaux travaux, avec ce que chacun ne sait pas encore faire.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Principaux travaux sur les LLM et les robots}
+\label{tab:travaux}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabularx}{\linewidth}{>{\bfseries}p{2.7cm} c Y Y}
+\toprule
+Travail & Robots & Principe & Limite \\
+\midrule
+SayCan \cite{saycan} & 1 & Le LLM propose des actions, et le robot garde celles qu'il peut réaliser. & Un seul robot, pas de travail en équipe. \\
+Code as Policies \cite{codeaspolicies} & 1 & Le LLM écrit lui-même le programme du robot. & Un code faux part directement au robot. \\
+LLM+P \cite{llmp} & 1 & Le LLM traduit la demande, puis un planificateur classique calcule le plan. & Un seul robot, et le problème doit être décrit dans un langage de planification. \\
+SMART-LLM \cite{smartllm} & Plusieurs & Le LLM découpe la tâche et la répartit entre les robots. & Aucun contrôle du plan, et pas de réaction aux pannes pendant le travail. \\
+RoCo \cite{roco} & Plusieurs & Chaque robot a son LLM, et les robots se coordonnent en dialoguant. & Beaucoup d'échanges, donc lent ; pensé pour des bras robotiques. \\
+Verifier-Mediated \cite{verifier} & Plusieurs & Un vérificateur contrôle les chemins proposés par le LLM. & Porte sur les chemins, pas sur la répartition des tâches. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+D'autres travaux récents coordonnent aussi plusieurs robots avec un LLM, comme LLM-MCoX \cite{llmmcox} et DuoMind \cite{duomind}. La revue \cite{survey} donne une vue d'ensemble du domaine.
+
+% ---------------------------------------------------------------------
+\section{Le chatbot}
+% ---------------------------------------------------------------------
+
+Le chatbot est le seul point d'entrée de l'opérateur. Il lui permet de donner une tâche ou d'ajouter une tâche urgente en langage courant. Il lui transmet aussi les alertes (panne, blocage, batterie faible) et les comptes rendus. L'opérateur n'a donc pas besoin de savoir programmer.
+
+% ---------------------------------------------------------------------
+\section{Outils de simulation}
+% ---------------------------------------------------------------------
+
+\begin{table}[H]
+\centering
+\caption{Comparaison des simulateurs}
+\label{tab:simu}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{>{\bfseries}p{2.6cm} c c Y}
+\toprule
+Simulateur & Gratuit & Lien avec ROS 2 & Remarque \\
+\midrule
+Gazebo & Oui & Natif & Le plus utilisé avec ROS 2 \\
+Webots & Oui & Bon & Facile à prendre en main \\
+CoppeliaSim & Oui (éducation) & Moyen & Très complet \\
+Isaac Sim & Oui & Bon & Demande une carte graphique puissante \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Nous avons choisi \textbf{Gazebo}, avec ROS 2 et Nav2, parce qu'il est conçu pour fonctionner avec ROS 2. Webots et CoppeliaSim restent des solutions de secours. Nous simulons aussi la décharge des batteries, les pannes, les blocages et un retard réseau de 0,5 s puis de 2 s.
+
+% ---------------------------------------------------------------------
+\section{Le LLM choisi : Gemini Pro}
+% ---------------------------------------------------------------------
+
+Nous utilisons \textbf{Gemini Pro}, le modèle avancé de Google, interrogé par son API \cite{gemini}. Ce choix répond à nos besoins :
+\begin{itemize}
+  \item il peut répondre dans un format JSON imposé, ce qui permet à notre programme de lire ses plans sans erreur ;
+  \item il accepte de très longs textes, ce qui permet de lui donner l'état complet de la cellule à chaque décision ;
+  \item Google fournit une bibliothèque Python officielle, facile à intégrer dans un nœud ROS 2.
+\end{itemize}
+
+Le temps de réponse sera mesuré pendant les essais, pour vérifier que chaque décision prend moins de 5 s.
+
+% ---------------------------------------------------------------------
+\section{Positionnement du projet}
+% ---------------------------------------------------------------------
+
+\begin{table}[H]
+\centering
+\small
+\caption{Positionnement de notre projet par rapport aux travaux existants}
+\label{tab:position}
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{l c c c c}
+\toprule
+Travail & Langage courant & Plusieurs robots & Vérificateur & Cellule de production \\
+\midrule
+SayCan & \checkmark & -- & -- & -- \\
+LLM+P & \checkmark & -- & \checkmark & -- \\
+SMART-LLM & \checkmark & \checkmark & -- & -- \\
+Verifier-Mediated & \checkmark & \checkmark & \checkmark & -- \\
+Open-RMF & -- & \checkmark & \checkmark & -- \\
+\textbf{Notre projet} & \checkmark & \checkmark & \checkmark & \checkmark \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Aucun des travaux étudiés ne réunit ces quatre éléments. Notre projet propose un système complet, appliqué à une cellule de production, dans lequel :
+\begin{itemize}
+  \item un LLM répartit les tâches à partir d'ordres donnés en langage courant ;
+  \item un vérificateur contrôle chaque plan sur un graphe de voies avant son exécution ;
+  \item les tâches urgentes passent en priorité, et les tâches d'un robot en panne ou bloqué sont confiées à un autre robot.
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section*{Conclusion}
+\addcontentsline{toc}{section}{Conclusion}
+% ---------------------------------------------------------------------
+
+Cette étude nous a permis de fixer les choix principaux du projet :
+\begin{itemize}
+  \item le robot est un LMR, sur le modèle du Hikrobot Q3-600, dont nous réalisons la conception mécanique et le modèle URDF ;
+  \item l'équipe est organisée de façon hiérarchique, avec un LLM, un vérificateur et des robots qui se déplacent seuls ;
+  \item le vérificateur s'appuie sur un graphe de voies avec réservations, inspiré d'Open-RMF ;
+  \item les outils sont ROS 2, Gazebo et Nav2, et le LLM est Gemini Pro.
+\end{itemize}
+
+La prochaine étape est la conception mécanique du robot et la construction de la cellule dans Gazebo.
+
+% ---------------------------------------------------------------------
+%  RÉFÉRENCES
+% ---------------------------------------------------------------------
+\clearpage
+\addcontentsline{toc}{section}{Références}
+
+\renewcommand{\refname}{Références : articles scientifiques}
+\begin{thebibliography}{99}
+
+\bibitem{gerkey2004}
+B.~P. Gerkey, M.~J. Matarić,
+\emph{A Formal Analysis and Taxonomy of Task Allocation in Multi-Robot Systems},
+International Journal of Robotics Research, 2004.
+
+\bibitem{sharon2015cbs}
+G.~Sharon, R.~Stern, A.~Felner, N.~R. Sturtevant,
+\emph{Conflict-Based Search for Optimal Multi-Agent Pathfinding}, Artificial Intelligence, 2015.
+
+\bibitem{saycan}
+M.~Ahn et al.,
+\emph{Do As I Can, Not As I Say: Grounding Language in Robotic Affordances}, arXiv:2204.01691, 2022.
+
+\bibitem{codeaspolicies}
+J.~Liang et al.,
+\emph{Code as Policies: Language Model Programs for Embodied Control}, ICRA, 2023.
+
+\bibitem{llmp}
+B.~Liu et al.,
+\emph{LLM+P: Empowering Large Language Models with Optimal Planning Proficiency}, arXiv:2304.11477, 2023.
+
+\bibitem{smartllm}
+S.~S. Kannan, V.~L.~N. Venkatesh, B.-C. Min,
+\emph{SMART-LLM: Smart Multi-Agent Robot Task Planning using Large Language Models}, arXiv:2309.10062, 2023.
+
+\bibitem{roco}
+Z.~Mandi, S.~Jain, S.~Song,
+\emph{RoCo: Dialectic Multi-Robot Collaboration with Large Language Models}, ICRA, 2024.
+
+\bibitem{survey}
+\emph{Large Language Models for Multi-Robot Systems: A Survey}, arXiv:2502.03814, 2025.
+
+\bibitem{llmmcox}
+LLM-MCoX, arXiv:2509.26324, 2025.
+
+\bibitem{duomind}
+DuoMind, arXiv:2610.02161, 2026.
+
+\bibitem{verifier}
+\emph{Verifier-Mediated Multi-LLM Coordination for Multi-Robot Path Planning}, arXiv:2610.12761, 2026.
+
+\end{thebibliography}
+
+\renewcommand{\refname}{Références : documentation technique}
+\begin{thebibliography}{99}
+\setcounter{enumiv}{11}
+
+\bibitem{iso3691}
+ISO 3691-4:2023, \emph{Chariots de manutention — Exigences de sécurité — Partie 4 : Chariots sans conducteur et leurs systèmes}.
+
+\bibitem{hikrobot}
+Hikrobot, \emph{Handling AMR Q3-600 series}, \url{https://www.directindustry.com/prod/hikrobot/product-242099-2551328.html}.
+
+\bibitem{imgq3}
+Mobile-Robots.com, \emph{Hikrobot : catalogue de robots mobiles} (source des photos du Q3-600), \url{https://www.mobile-robots.com/?p=333}.
+
+\bibitem{geekplus}
+Geekplus, \emph{P Robot (P800R), fiche produit}, \url{https://www.geekplus.com/robot/p-robot}.
+
+\bibitem{mirrobot}
+DFKI, \emph{mir\_robot : pilote ROS et modèle de simulation du MiR100}, \url{https://github.com/DFKI-NI/mir_robot}.
+
+\bibitem{openrmf}
+Open Robotics, \emph{Open-RMF : Robotics Middleware Framework}, \url{https://www.open-rmf.org}.
+
+\bibitem{gemini}
+Google, \emph{Gemini API : documentation}, \url{https://ai.google.dev/gemini-api/docs}.
+
+\end{thebibliography}
+
+\end{document}

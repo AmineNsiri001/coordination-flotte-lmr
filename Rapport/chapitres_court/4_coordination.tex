@@ -1,0 +1,188 @@
+% =====================================================================
+%  CHAPITRE 4 — ARCHITECTURE DE COORDINATION (version courte)
+% =====================================================================
+\chapter{Architecture logicielle de coordination}
+\label{chap:coordination}
+
+\section{Introduction}
+
+Trois robots qui partagent la même cellule doivent répondre à quatre questions : quel robot fait quelle tâche, par où il passe, qui passe en premier quand deux robots se croisent, et quand aller se recharger. Le chemin est calculé par Nav2 (chapitre~\ref{chap:simulation}). Ce chapitre décrit les programmes qui répondent aux trois autres questions.
+
+\section{Vue d'ensemble}
+
+L'organisation est hiérarchique (figure~\ref{fig:architecture}) :
+\begin{itemize}
+  \item un \textbf{coordinateur central} a une vue d'ensemble de la cellule. Il reçoit les ordres, les contrôle, choisit le robot de chaque tâche, lui envoie sa mission, fait céder le passage au robot le moins prioritaire quand deux robots se rapprochent, et attribue les bornes de charge ;
+  \item un \textbf{agent embarqué} par robot exécute la mission reçue : il confie chaque déplacement à la navigation Nav2 de son robot, fait lui-même l'accostage sous les palettes, lève et pose les palettes, surveille ses scanners et sa batterie, et rend compte de son état cinq fois par seconde.
+\end{itemize}
+
+\begin{figure}[!htbp]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[
+  bloc/.style={draw, rounded corners, minimum height=0.9cm, align=center, font=\small},
+  fleche/.style={-{Stealth}, thick},
+  lab/.style={font=\scriptsize\ttfamily, fill=white, inner sep=1pt}
+]
+\node[bloc, fill=orangeinfo!15, minimum width=3.2cm] (ordres) at (-2.4,0) {Ordres JSON\\\footnotesize scénario, opérateur,\\\footnotesize coordinateur LLM};
+\node[bloc, fill=bleuENISo!12, minimum width=5.2cm, minimum height=3.2cm] (coord) at (6.2,0) {};
+\node[font=\small\bfseries, anchor=north] at (coord.north) {Coordinateur};
+\node[font=\scriptsize, align=left, anchor=north west] at ([xshift=4pt,yshift=-18pt]coord.north west) {
+  -- admission des ordres\\
+  -- file des tâches\\
+  -- vérificateur de plan\\
+  -- affectation des robots\\
+  -- règle de priorité\\
+  -- bornes, pannes, mesures};
+\node[bloc, fill=vertok!12, minimum width=2.6cm] (a2) at (6.2,-4.2) {Agent r2};
+\node[bloc, fill=vertok!12, minimum width=2.6cm] (a1) at (2.9,-4.2) {Agent r1};
+\node[bloc, fill=vertok!12, minimum width=2.6cm] (a3) at (9.5,-4.2) {Agent r3};
+\node[bloc, fill=black!6, minimum width=12.5cm] (gz) at (6.2,-6.6) {Nav2 de chaque robot (AMCL, planificateur, contrôleur) \quad + \quad Gazebo : cellule, robots, palettes, scanners};
+\node[bloc, fill=black!4, minimum width=3.2cm] (sup) at (-2.4,-2.6) {Supervision\\\footnotesize journal, tableaux de bord};
+
+\draw[fleche] (ordres) -- node[lab, above]{/coordination/ordres} (coord);
+\draw[fleche] (coord.south west) ++(0.3,0) -- node[lab, left, pos=0.4]{/r1/mission} (a1.north);
+\draw[fleche] ([xshift=-0.3cm]coord.south) -- ([xshift=-0.3cm]a2.north);
+\draw[fleche] ([xshift=0.3cm]a2.north) -- node[lab, right]{/r2/etat} ([xshift=0.3cm]coord.south);
+\draw[fleche] (coord.south east) ++(-0.3,0) -- (a3.north);
+\draw[fleche] (coord.west) ++(0,-1) -- node[lab, above, sloped]{/coordination/etat} (sup.east);
+\draw[fleche, <->] (a1) -- (a1 |- gz.north);
+\draw[fleche, <->] (a2) -- (a2 |- gz.north);
+\draw[fleche, <->] (a3) -- (a3 |- gz.north);
+\end{tikzpicture}}
+\caption{Architecture logicielle : coordinateur central et agents embarqués}
+\label{fig:architecture}
+\end{figure}
+
+Les ordres sont de courts textes au format JSON, lisibles par un humain et faciles à produire pour un LLM :
+\begin{lstlisting}[caption={Exemples d'ordres}, label={lst:ordres}]
+{"type": "transport", "source": "K1", "destination": "P1", "priorite": "normale"}
+{"type": "transport", "source": "P3", "destination": "Q1", "priorite": "urgente"}
+{"type": "evacuer", "robot": "r2"}
+\end{lstlisting}
+Un ordre peut aussi imposer le robot (c'est le cas des ordres préparés par le LLM, chapitre~\ref{chap:llm}). Qu'il vienne d'un fichier de scénario, du formulaire du tableau de bord ou du LLM, un ordre suit toujours le même chemin et subit les mêmes contrôles.
+
+\section{Cycle de vie d'une tâche}
+
+Chaque ordre accepté devient une \emph{tâche}, qui passe par les états de la figure~\ref{fig:etats_tache}. Tant que la palette n'est pas levée, une tâche peut changer de robot (panne, tâche urgente) ; une fois la palette levée, elle reste au même robot.
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[
+  etat/.style={draw, rounded corners, minimum width=2.2cm, minimum height=0.8cm, align=center, font=\small},
+  fleche/.style={-{Stealth}, thick},
+  lab/.style={font=\scriptsize, align=center}
+]
+\node[etat, fill=black!5] (ordre) at (0,0) {ordre reçu};
+\node[etat, fill=rougeko!12] (refusee) at (0,-2) {refusée};
+\node[etat, fill=orangeinfo!15] (attente) at (3.3,0) {en attente};
+\node[etat, fill=bleuENISo!12] (affectee) at (6.6,0) {affectée};
+\node[etat, fill=bleuENISo!25] (encours) at (9.9,0) {en cours};
+\node[etat, fill=vertok!15] (terminee) at (13.2,0) {terminée};
+\node[etat, fill=rougeko!12] (bloquee) at (9.9,-2) {bloquée};
+
+\draw[fleche] (ordre) -- node[lab, left]{admission\\refusée} (refusee);
+\draw[fleche] (ordre) -- (attente);
+\draw[fleche] (attente) -- node[lab, above]{robot\\choisi} (affectee);
+\draw[fleche] (affectee) -- node[lab, above]{palette\\levée} (encours);
+\draw[fleche] (encours) -- node[lab, above]{palette\\posée} (terminee);
+\draw[fleche] (affectee.south) to[bend left=25] node[lab, below]{panne ou préemption} (attente.south);
+\draw[fleche] (encours) -- node[lab, right]{panne ou robot\\coincé chargé} (bloquee);
+\end{tikzpicture}
+\caption{États successifs d'une tâche}
+\label{fig:etats_tache}
+\end{figure}
+
+\section{Contrôles avant exécution}
+\label{sec:controles}
+
+Un ordre erroné ne doit jamais atteindre un robot. Les contrôles se font à deux niveaux.
+
+\paragraph{Niveau 1 : admission de l'ordre.} À la réception, le coordinateur vérifie que les deux postes existent, qu'une palette se trouve au départ (ou y est attendue), qu'elle n'est pas déjà demandée par une autre tâche et que le poste d'arrivée est libre (ou va se libérer). Sinon, l'ordre est refusé et la raison est donnée. Ces règles permettent de donner d'un coup des ordres qui dépendent les uns des autres : « P1 $\to$ Q2 » peut être donné avant que la palette soit arrivée en P1 ; la tâche attend.
+
+\paragraph{Niveau 2 : vérificateur de plan.} Avant d'envoyer une mission à un robot, le coordinateur la fait contrôler par le \textbf{vérificateur} (tableau~\ref{tab:verificateur}).
+
+\begin{table}[!htbp]
+\centering
+\caption{Contrôles du vérificateur de plan}
+\label{tab:verificateur}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{c >{\raggedright\arraybackslash}p{4cm} Y}
+\toprule
+\textbf{N°} & \textbf{Contrôle} & \textbf{Refus si\ldots} \\
+\midrule
+1 & État du robot & le robot est en panne, ne répond plus ou est en recharge \\
+2 & Postes & le poste de départ n'a pas de palette ou le poste d'arrivée est occupé \\
+3 & Énergie & la batterie descendrait sous 15~\% avant le retour au parking \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Le vérificateur peut aussi être interrogé « à blanc », sans rien créer : on lui soumet une liste d'ordres et il répond, pour chacun, s'il serait accepté et sinon pourquoi. C'est ce que fait le coordinateur LLM avant de montrer un plan à l'opérateur.
+
+\section{Missions et affectation des tâches}
+
+Une \textbf{mission} de transport est une liste d'étapes :
+\begin{center}
+aller au poste de départ $\to$ accoster $\to$ lever $\to$ sortir $\to$ aller au poste d'arrivée $\to$ accoster $\to$ poser $\to$ sortir $\to$ rentrer au parking
+\end{center}
+Si un robot qui rentre au parking reçoit une nouvelle tâche, la nouvelle mission est \emph{greffée} sur la sienne : il part directement, sans repasser par son parking.
+
+Chaque seconde, le coordinateur reprend la file des tâches en attente, les urgentes d'abord. Pour chaque robot disponible (libre ou rentrant, en état de marche, batterie d'au moins 25~\%), il construit la mission, la fait contrôler, et estime le temps nécessaire pour atteindre la palette. Deux règles d'affectation sont disponibles pour pouvoir les comparer :
+\begin{itemize}
+  \item \textbf{« plus proche »} (par défaut) : la tâche va au robot qui peut prendre la palette le plus tôt ;
+  \item \textbf{FIFO} : la tâche va au premier robot disponible, sans comparaison.
+\end{itemize}
+
+\section{Gestion du trafic}
+\label{sec:trafic}
+
+\subsection{Trois niveaux de protection}
+
+Avec Nav2, chaque robot évite déjà les obstacles qu'il voit, y compris les autres robots. Mais deux robots qui s'évitent chacun de leur côté peuvent hésiter, se gêner ou se retrouver face à face. La sécurité repose donc sur trois niveaux, du plus global au plus local :
+\begin{enumerate}
+  \item la \textbf{règle de priorité} du coordinateur, qui décide qui passe en premier ;
+  \item l'\textbf{évitement de Nav2}, qui contourne les obstacles ;
+  \item l'\textbf{arrêt de sécurité} : chaque robot s'arrête si ses scanners voient un obstacle dans une zone devant lui, d'autant plus longue qu'il roule vite (distance de freinage comprise).
+\end{enumerate}
+
+\subsection{Règle de priorité}
+
+Dix fois par seconde, le coordinateur examine chaque paire de robots. Quand deux robots en mouvement, dont l'un se dirige vers l'autre, sont à moins de \textbf{1,8~m}, le \textbf{moins prioritaire cède le passage} : il s'arrête jusqu'à ce que l'autre soit passé (au-delà de 2,3~m) ou au plus 15~s, après quoi Nav2 le fait contourner. L'ordre de priorité est le même pour tous :
+\begin{enumerate}
+  \item un robot chargé passe avant un robot à vide (il porte 600~kg, freine moins vite et sa palette déborde) ;
+  \item une tâche urgente passe avant une tâche normale ;
+  \item à égalité, la tâche la plus ancienne passe en premier ;
+  \item un robot sans tâche passe en dernier.
+\end{enumerate}
+
+\subsection{Prévention des blocages}
+
+Comme l'ordre de priorité est le même pour tous, un seul robot cède dans chaque paire, et une cession est limitée à 15~s : deux robots ne peuvent pas s'attendre indéfiniment. Un cas particulier a été observé pendant la mise au point : deux robots très proches, immobilisés face à face, que Nav2 refuse de faire tourner sur place. Si deux robots restent ainsi immobiles 10~s, le coordinateur ordonne au moins prioritaire un \textbf{dégagement} : il avance ou recule de 1,2~m en ligne droite, puis reprend sa mission. L'absence d'interblocage n'est pas démontrée formellement, mais aucun n'a été observé dans les essais.
+
+\section{Situations dégradées}
+\label{sec:degrade}
+
+\paragraph{Tâche urgente.} Une tâche urgente passe en tête de file. Si tous les robots sont occupés, le coordinateur reprend (\emph{préempte}) un robot qui va chercher une palette pour une tâche normale, à condition qu'il ne l'ait pas encore levée ; la tâche normale retourne en file.
+
+\paragraph{Panne.} Si la palette n'est pas encore levée, la tâche est confiée à un autre robot ; sinon, elle est bloquée en attendant l'opérateur. Le robot en panne reste un obstacle que les autres contournent, jusqu'à ce que l'opérateur l'évacue.
+
+\paragraph{Robot qui ne répond plus.} Un robot dont le coordinateur ne reçoit plus de nouvelles pendant \textbf{5~s} (programme planté, Wi-Fi perdu) est traité comme en panne. S'il répond de nouveau, il reprend du service.
+\label{sec:bloque}
+
+\paragraph{Robot coincé.} Un robot immobile depuis 15~s, ou qui n'avance plus vers son but depuis 30~s (par exemple bloqué par un objet imprévu), reçoit de l'aide : il recule vers l'espace libre et sa navigation est relancée. Après \textbf{deux aides}, s'il est toujours coincé 60~s après la première, sa tâche est confiée à un autre robot et une alerte prévient l'opérateur.
+
+\paragraph{Retard réseau.} Un paramètre retarde l'envoi des missions, pour tester l'effet d'un Wi-Fi lent.
+
+\section{Partage des bornes de charge}
+\label{sec:recharge}
+
+La cellule a deux bornes pour trois robots. Comme le robot réel, un robot dont la batterie passe sous \textbf{25~\%} ne reçoit plus de nouvelle tâche, mais \textbf{termine celle en cours} : on n'abandonne pas une palette en route. Il demande ensuite une borne ; les demandes sont servies dans l'ordre d'arrivée. Si aucune borne n'est libre, il attend à son parking. À \textbf{90~\%}, il libère la borne et redevient disponible.
+
+\section{Mesures et tests}
+
+Le coordinateur enregistre chaque événement, la position des robots toutes les 0,5~s et le bilan des tâches dans des fichiers ; un programme d'analyse en tire automatiquement les figures et tableaux du chapitre~\ref{chap:essais}. Les fonctions qui ne dépendent pas de la simulation (missions, vérificateur, règle de priorité, robot bloqué, coordinateur LLM) sont couvertes par 39 tests automatiques, qui passent tous.
+
+\section{Conclusion}
+
+Les rôles sont clairement partagés : le coordinateur décide (contrôle des ordres, choix des robots, priorités, bornes), Nav2 calcule les chemins et évite les obstacles, les agents exécutent et font l'accostage fin. La sécurité entre robots repose sur trois niveaux, et tout ordre passe par deux contrôles avant d'atteindre un robot. C'est ce qui permet de brancher un LLM sans lui faire aveuglément confiance : c'est l'objet du chapitre suivant.

@@ -1,0 +1,153 @@
+% =====================================================================
+%  Rapport — Projet semestriel 5 — ENISo, Génie Mécatronique
+%  Coordination d'une flotte de robots mobiles latents (LMR)
+%  À compiler sur Overleaf (pdfLaTeX). Images dans images/.
+%  Les chapitres 2 et 3 sont réservés : chapitres/2_conception.tex et chapitres/2b_chapitre3.tex
+% =====================================================================
+\documentclass[12pt,a4paper]{report}
+
+% ---------- Langue et encodage ----------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\input{t1lmr.fd}\DeclareFontShape{T1}{lmr}{bx}{sc}{<->ssub*lmr/bx/n}{}  % pas de petites capitales grasses en Latin Modern
+
+% ---------- Mise en page ----------
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{setspace}
+\setstretch{1.2}
+\usepackage{parskip}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+
+% ---------- Tableaux, figures, couleurs ----------
+\usepackage{graphicx}
+\graphicspath{{images/}}
+\usepackage{float}
+% placement des figures et tableaux : remplir les pages au lieu de laisser des blancs
+\renewcommand{\topfraction}{0.9}
+\renewcommand{\bottomfraction}{0.8}
+\renewcommand{\textfraction}{0.07}
+\renewcommand{\floatpagefraction}{0.75}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{5}
+% pages ne contenant que des figures/tableaux : flottants serrés en haut, sans trou au milieu
+\makeatletter
+\setlength{\@fptop}{0pt}
+\setlength{\@fpsep}{1.5\baselineskip}
+\setlength{\@fpbot}{0pt plus 1fil}
+\makeatother
+\usepackage[font=small, labelfont=bf]{caption}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{xltabular}
+\usepackage{array}
+\usepackage{multirow}
+\usepackage{xcolor}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{enumitem}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,babel}
+\usepackage[titles]{tocloft}
+\usepackage{notoccite}  % les citations des légendes, reprises dans la liste des figures, ne comptent pas pour l'ordre de la bibliographie
+\usepackage{hyperref}
+
+% Numérotation des figures et tableaux comme le modèle ENISo : « Figure 1-1. Titre »
+\renewcommand{\thefigure}{\thechapter-\arabic{figure}}
+\renewcommand{\thetable}{\thechapter-\arabic{table}}
+\captionsetup{labelsep=period}
+% Listes des figures et des tableaux : « Figure 1-1. Titre ........ 4 »
+\renewcommand{\cftfigpresnum}{Figure~}
+\renewcommand{\cftfigaftersnum}{.}
+\setlength{\cftfignumwidth}{5.6em}
+\setlength{\cftfigindent}{0pt}
+\renewcommand{\cfttabpresnum}{Tableau~}
+\renewcommand{\cfttabaftersnum}{.}
+\setlength{\cfttabnumwidth}{6.2em}
+\setlength{\cfttabindent}{0pt}
+\setlength{\cftbeforechapskip}{0.6em}  % table des matières plus compacte (pas de ligne isolée en fin de page)
+
+\definecolor{bleuENISo}{RGB}{20,60,120}
+\definecolor{vertok}{RGB}{30,130,60}
+\definecolor{orangeinfo}{RGB}{220,120,20}
+\definecolor{rougeko}{RGB}{190,40,40}
+\definecolor{grisfond}{RGB}{245,245,245}
+
+\hypersetup{colorlinks=true, linkcolor=bleuENISo, urlcolor=bleuENISo, citecolor=bleuENISo}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcolumntype{C}{>{\centering\arraybackslash}X}
+\setlist{nosep}
+\setlength{\emergencystretch}{3em}  % évite les lignes qui débordent (noms de fichiers)
+
+% « Tableau » au lieu de « Table »
+\addto\captionsfrench{%
+  \renewcommand{\tablename}{Tableau}%
+  \renewcommand{\listtablename}{Liste des tableaux}%
+  \renewcommand{\listfigurename}{Liste des figures}%
+  \renewcommand{\contentsname}{Table des matières}%
+}
+
+% Titres de chapitres : « Chapitre n : Titre »
+\titleformat{\chapter}[display]
+  {\normalfont\bfseries\color{bleuENISo}}
+  {\Large \chaptertitlename\ \thechapter}{0.4em}{\huge}
+\titlespacing*{\chapter}{0pt}{-20pt}{25pt}
+
+% Code (YAML, JSON, commandes)
+\lstset{
+  basicstyle=\ttfamily\small,
+  backgroundcolor=\color{grisfond},
+  frame=single, rulecolor=\color{black!20},
+  breaklines=true, columns=fullflexible,
+  showstringspaces=false,
+  literate={é}{{\'e}}1 {è}{{\`e}}1 {à}{{\`a}}1 {ê}{{\^e}}1 {ô}{{\^o}}1 {ç}{{\c c}}1 {É}{{\'E}}1 {î}{{\^i}}1 {û}{{\^u}}1 {«}{{\guillemotleft}}1 {»}{{\guillemotright}}1 {â}{{\^a}}1 {œ}{{\oe}}1 {ù}{{\`u}}1 {ë}{{\"e}}1 {ï}{{\"i}}1 {×}{{$\times$}}1
+}
+
+% ---------- En-tête / pied de page ----------
+\setlength{\headheight}{15pt}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small Projet semestriel 5}
+\rhead{\small ENISo -- Génie Mécatronique}
+\cfoot{\thepage}
+\fancypagestyle{plain}{\fancyhf{}\cfoot{\thepage}\renewcommand{\headrulewidth}{0pt}}
+
+% =====================================================================
+\begin{document}
+
+\pagenumbering{roman}
+\input{pages/garde}
+\input{pages/remerciements}
+\input{pages/resume}
+
+% Ordre du modèle ENISo : listes des figures et des tableaux, puis table des matières
+\cleardoublepage\phantomsection\addcontentsline{toc}{chapter}{\listfigurename}
+\listoffigures
+\cleardoublepage\phantomsection\addcontentsline{toc}{chapter}{\listtablename}
+\listoftables
+\cleardoublepage\phantomsection\addcontentsline{toc}{chapter}{\contentsname}
+\tableofcontents
+\input{pages/abreviations}
+
+\cleardoublepage
+\pagenumbering{arabic}
+
+\include{chapitres/0_introduction}
+\include{chapitres/1_contexte}
+\include{chapitres/2_conception}
+\include{chapitres/2b_chapitre3}
+\include{chapitres/3_simulation}
+\include{chapitres/4_coordination}
+\include{chapitres/4b_llm}
+\include{chapitres/5_essais}
+\include{chapitres/6_conclusion}
+
+\include{chapitres/bibliographie}
+\include{chapitres/annexes}
+
+\end{document}

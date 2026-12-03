@@ -1,0 +1,168 @@
+% =====================================================================
+%  CHAPITRE 5 — COORDINATEUR LLM ET TABLEAU DE BORD
+% =====================================================================
+\chapter{Coordinateur LLM et tableau de bord}
+\label{chap:llm}
+
+\section{Introduction}
+
+Jusqu'ici, les ordres arrivaient au coordinateur sous une forme structurée, écrite à l'avance dans un fichier de scénario. Dans une cellule réelle, l'opérateur ne rédige pas du JSON : il dit ce qu'il veut, par exemple « amène vite la palette du stock 2 au quai 1 ». Ce chapitre présente la couche qui permet de commander la flotte en langage courant : un \textbf{coordinateur LLM}, intégré à un \textbf{tableau de bord web} qui montre la cellule en direct.
+
+La règle suivie est celle dégagée au chapitre~\ref{chap:contexte} : un LLM peut se tromper avec assurance, il ne doit donc jamais commander seul des robots de 600~kg. Il \emph{propose} un plan, le vérificateur du coordinateur le \emph{contrôle}, et l'opérateur le \emph{confirme}. L'évaluation de ce coordinateur est présentée au chapitre~\ref{chap:essais}.
+
+% ---------------------------------------------------------------------
+\section{Rôle du LLM}
+% ---------------------------------------------------------------------
+
+Une première idée était de limiter le LLM à la traduction d'une phrase en un ordre. Nous lui avons finalement confié le rôle prévu par l'état de l'art, comme dans SMART-LLM \cite{smartllm}, mais encadré par un vérificateur comme dans \cite{verifier} :
+\begin{itemize}
+  \item il \textbf{découpe} une demande en un ou plusieurs ordres (« apporte K1 au poste 1, et envoie celle du poste 3 au quai 2 en urgence » donne deux ordres) ;
+  \item il \textbf{choisit le robot} de chaque transport, à partir de l'état de la cellule ;
+  \item il \textbf{répond} aux questions (« quel robot a le plus de batterie ? ») et refuse en expliquant pourquoi les demandes impossibles ou ambiguës.
+\end{itemize}
+Le reste ne change pas : la gestion du trafic, les cessions de passage, les bornes de charge et la réaction aux pannes restent dans le coordinateur déterministe du chapitre~\ref{chap:coordination}. Le LLM n'intervient qu'à la création des tâches ; sa lenteur relative (quelques secondes) n'a donc aucun effet sur la sécurité des déplacements.
+
+% ---------------------------------------------------------------------
+\section{Circuit d'une demande}
+% ---------------------------------------------------------------------
+
+La figure~\ref{fig:circuit_llm} montre le chemin d'une demande, de la phrase de l'opérateur jusqu'aux robots.
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[
+  bloc/.style={draw, rounded corners, minimum height=1.1cm, text width=2.5cm, align=center, font=\small},
+  fleche/.style={-{Stealth}, thick},
+  lab/.style={font=\scriptsize, align=center}
+]
+\node[bloc, fill=black!5] (op) at (0,0) {Opérateur\\\footnotesize phrase dans le chat};
+\node[bloc, fill=orangeinfo!15] (llm) at (5.4,0) {LLM (Gemini)\\\footnotesize plan : ordres + robots};
+\node[bloc, fill=bleuENISo!12] (verif) at (10.8,0) {Vérificateur\\\footnotesize contrôle à blanc};
+\node[bloc, fill=black!5] (conf) at (10.8,-3.4) {Opérateur\\\footnotesize Confirmer / Annuler};
+\node[bloc, fill=bleuENISo!25] (coord) at (5.4,-3.4) {Coordinateur\\\footnotesize recontrôle, affectation};
+\node[bloc, fill=vertok!12] (rob) at (0,-3.4) {Robots\\\footnotesize missions};
+
+\draw[fleche] (op) -- node[lab, above]{phrase + état} node[lab, below]{de la cellule} (llm);
+\draw[fleche] ([yshift=0.2cm]llm.east) -- node[lab, above]{plan JSON} ([yshift=0.2cm]verif.west);
+\draw[fleche] ([yshift=-0.2cm]verif.west) -- node[lab, below]{refus + raisons} node[lab, below, yshift=-9pt]{(2 corrections au plus)} ([yshift=-0.2cm]llm.east);
+\draw[fleche] (verif) -- node[lab, right]{plan vérifié} (conf);
+\draw[fleche] (conf) -- node[lab, above]{ordres} node[lab, below]{(avec \texttt{id})} (coord);
+\draw[fleche] (coord) -- node[lab, above]{missions} (rob);
+\draw[fleche, dashed] (coord.north) -- node[lab, right, pos=0.45]{réponses, alertes,\\comptes rendus} (coord.north |- 0,-1.3) -| ([xshift=0.6cm]op.south);
+\end{tikzpicture}
+\caption{Circuit d'une demande en langage courant}
+\label{fig:circuit_llm}
+\end{figure}
+
+\begin{enumerate}
+  \item L'opérateur écrit sa demande dans le chat du tableau de bord.
+  \item La phrase est envoyée au LLM avec une consigne qui contient l'état de la cellule, lu en direct : palettes sur chaque poste, état, position et batterie de chaque robot, tâches en cours, et distance de chaque robot à chaque poste (au décimètre). Le LLM répond par un \textbf{plan} : un court texte pour l'opérateur et une liste d'ordres au format du chapitre~\ref{chap:coordination}, avec le robot choisi.
+  \item Le plan est d'abord relu localement : un poste ou un robot qui n'existe pas fait rejeter l'ordre.
+  \item Le plan est ensuite soumis au \textbf{vérificateur à blanc} (message \texttt{verifier\_plan}, section~\ref{sec:controles}) : rien n'est créé, mais chaque ordre est contrôlé dans l'état réel de la cellule. Les ordres refusés sont renvoyés au LLM avec les raisons du refus, et le LLM corrige son plan. Il a droit à \textbf{deux corrections} au plus ; un ordre toujours refusé est retiré du plan et la raison est expliquée à l'opérateur.
+  \item Le plan vérifié est affiché à l'opérateur, qui le \textbf{confirme ou l'annule}. Rien n'est envoyé aux robots sans cette confirmation.
+  \item Après confirmation, les ordres sont envoyés un par un au coordinateur, chacun avec un identifiant. Le coordinateur les \textbf{recontrôle à la réception}, car l'état a pu changer pendant que l'opérateur lisait le plan, et répond « tâche T3 créée » ou « refusé : raison ». Cette réponse s'affiche dans le chat.
+  \item Pendant l'exécution, le chat reçoit les alertes et comptes rendus du coordinateur (topic \texttt{/coordination/evenements}) : panne, robot qui ne répond plus, coincement, batterie faible, attente de borne, dégagement, palette posée, toutes les tâches terminées.
+\end{enumerate}
+
+Chaque décision est enregistrée dans un fichier \texttt{llm\_decisions.csv} : modèle utilisé, nombre d'appels, durée de chaque appel et de la décision complète, ordres proposés, refus restants, choix de l'opérateur et réponses du coordinateur. Ce fichier sert à l'évaluation.
+
+\paragraph{Exemple.} Pour la phrase « transporte vite la palette du stock 1 au quai 2, et la palette du stock 3 au quai 1 », le vérificateur a refusé le transport vers le quai Q2, qui était occupé. Le LLM a corrigé son plan et l'a expliqué à l'opérateur, en lui demandant s'il préférait attendre ou choisir une autre destination (figure~\ref{fig:dash_correction}). La décision complète, avec ses deux appels, a pris 2,3~s.
+
+% ---------------------------------------------------------------------
+\section{Format des réponses et choix du modèle}
+% ---------------------------------------------------------------------
+
+\subsection{Réponse imposée}
+
+Le LLM ne répond pas en texte libre : un schéma JSON lui est imposé par l'API, avec un champ \texttt{texte} pour l'opérateur et une liste \texttt{ordres}. Chaque ordre est un transport (source, destination, priorité, robot) ou une évacuation. Une question ou une demande refusée donne une liste vide. La température est fixée à 0 pour que les réponses soient aussi répétables que possible.
+
+\begin{lstlisting}[caption={Forme d'un plan rendu par le LLM pour une demande de deux transports (texte abrégé)}, label={lst:plan_llm}]
+{"texte": "Je propose que r3, le plus proche du stock 1, apporte sa palette au poste 1, et que r1 emporte en urgence celle du poste 3 au quai 2. Confirmez-vous ce plan ?",
+ "ordres": [
+   {"type": "transport", "source": "K1", "destination": "P1", "priorite": "normale", "robot": "r3"},
+   {"type": "transport", "source": "P3", "destination": "Q2", "priorite": "urgente", "robot": "r1"}]}
+\end{lstlisting}
+
+\subsection{Modèle utilisé}
+
+Nous utilisons l'API Gemini de Google \cite{gemini}, appelée directement en HTTP, sans bibliothèque supplémentaire. Le nœud essaie une liste de modèles dans l'ordre ; si un modèle ne répond pas en 7~s ou renvoie une erreur (service saturé), il passe au suivant :
+\begin{enumerate}
+  \item \textbf{gemini-3.1-flash-lite}, modèle principal ;
+  \item \textbf{gemini-3.5-flash-lite}, en secours ;
+  \item deux autres modèles Gemini en dernier recours.
+\end{enumerate}
+Ce choix vient de l'évaluation (chapitre~\ref{chap:essais}) : sur les mêmes 31 phrases, gemini-3.1-flash-lite décide en 1,9~s en moyenne contre 4,2~s pour gemini-3.5-flash-lite, avec une justesse comparable. Les modèles plus gros sont souvent saturés avec une clé gratuite. Un modèle exécuté en local avec Ollama est prévu en dernier secours, pour fonctionner sans Internet, mais il n'est pas installé dans la version actuelle. La clé d'accès à l'API est stockée dans un fichier personnel protégé, jamais dans le code.
+
+% ---------------------------------------------------------------------
+\section{Tableau de bord web}
+% ---------------------------------------------------------------------
+
+\subsection{Architecture}
+
+Le tableau de bord est un nœud ROS~2 qui contient aussi un petit serveur web, écrit avec la bibliothèque standard de Python : il n'y a rien à installer. Le nœud écoute les topics du coordinateur et transmet leur contenu à la page en temps réel par un flux \emph{Server-Sent Events} (SSE). La page est un fichier HTML unique, ouvert dans un navigateur à l'adresse \texttt{http://localhost:8080}. Le tableau~\ref{tab:api_dashboard} donne les points d'accès du serveur.
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Points d'accès du serveur du tableau de bord}
+\label{tab:api_dashboard}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{>{\ttfamily\raggedright\arraybackslash}p{3cm} Y}
+\toprule
+\textrm{\textbf{Adresse}} & \textbf{Rôle} \\
+\midrule
+/api/cellule & description fixe de la cellule : postes, parkings, bornes, axes d'entrée \\
+/api/flux & flux en direct (SSE) : état des robots et des tâches, journal, alertes, réponses du coordinateur \\
+/api/ordre & envoi d'un ordre manuel (transport ou évacuation) sur \texttt{/coordination/ordres} \\
+/api/chat & envoi d'une phrase au coordinateur LLM ; renvoie le plan vérifié \\
+/api/plan & confirmation ou annulation d'un plan \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Interface}
+
+La page (figure~\ref{fig:dash_general}) est organisée en six zones numérotées :
+\begin{enumerate}
+  \item \textbf{espace de travail} : plan coté de la cellule, mis à jour en direct. Il montre les postes par rôle, les palettes, les bornes de charge, les parkings, les robots orientés avec leur état (en mission, défaut, arrêt de sécurité, charge), leur trace, leur destination, leur cercle de sécurité de 1,8~m et les liens de cession de passage. On peut zoomer, déplacer le plan, masquer des calques et sélectionner un robot ;
+  \item \textbf{flotte} : une fiche par robot, avec son statut, son activité, une jauge de batterie graduée qui montre les seuils de 25 et 90~\%, sa tâche et sa destination ;
+  \item \textbf{missions} : tableau des tâches, avec la priorité, le robot et l'état ;
+  \item \textbf{dispatch} : le chat avec le coordinateur LLM, présenté comme une chronologie (commande de l'opérateur, interprétation, plan à confirmer, retours du coordinateur, alertes) ;
+  \item \textbf{journal du coordinateur}, filtrable par catégorie (tâches, trafic, énergie, alertes, LLM, robots) ;
+  \item \textbf{commande manuelle} : formulaire de transport (normal ou urgent) et bouton d'évacuation d'un robot en panne ou coincé.
+\end{enumerate}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{dash_vue_generale.png}
+\caption{Tableau de bord pendant le scénario nominal ($t = 63$~s) : les trois robots sont chargés, T4 et T5 attendent}
+\label{fig:dash_general}
+\end{figure}
+
+Le plan proposé par le LLM est affiché sous forme de tableau : pour chaque ordre, le robot, l'origine, la destination, la priorité et une justification calculée sur l'état en direct (« r3 disponible, à 3,3~m de Q1, le plus proche des robots libres »), puis le résultat du contrôle à blanc (figure~\ref{fig:dash_plans}). Le modèle, la durée de la décision et le nombre d'appels sont indiqués sous chaque réponse.
+
+\begin{figure}[!htbp]
+\centering
+\begin{subfigure}[t]{0.48\linewidth}
+  \centering
+  \includegraphics[width=\linewidth]{dash_plan_propose.png}
+  \caption{Plan de deux ordres à confirmer}
+  \label{fig:dash_plan}
+\end{subfigure}\hfill
+\begin{subfigure}[t]{0.48\linewidth}
+  \centering
+  \includegraphics[width=\linewidth]{dash_correction_verificateur.png}
+  \caption{Plan corrigé après un refus du vérificateur}
+  \label{fig:dash_correction}
+\end{subfigure}
+\caption{Zone « Dispatch » : échanges avec le coordinateur LLM}
+\label{fig:dash_plans}
+\end{figure}
+
+La page a été vérifiée en direct, avec Gazebo, sur des écrans de 1920, 1366 et 375~pixels de large (téléphone).
+
+% ---------------------------------------------------------------------
+\section{Conclusion}
+% ---------------------------------------------------------------------
+
+Le coordinateur LLM permet de commander la flotte en langage courant, sans rien changer à la coordination elle-même : le LLM découpe la demande et choisit les robots, le vérificateur contrôle le plan et le fait corriger, l'opérateur confirme, et le coordinateur recontrôle chaque ordre avant de l'exécuter. Une erreur du LLM doit donc passer trois barrières avant d'atteindre un robot. Le tableau de bord rassemble la vue en direct de la cellule, ce dialogue et les alertes. Le chapitre suivant évalue l'ensemble.

@@ -1,0 +1,656 @@
+<?xml version="1.0"?>
+<!--
+  Robot mobile latent 600 kg — Q3-600 simplifié (projet SYNCDOT, PS5 ENISo)
+  Source des cotes : CDC-AMR-MEC-V3.0, révision C (CDC_600kg_V3_AVEC_IMAGES.pdf).
+
+  Repère (CDC §2) : origine au sol sous l'axe des motrices, +X avant, +Y gauche, +Z haut.
+  Unités SI (m, kg, rad). Les cotes « (CDC ...) » sont imposées ; « HYP » = hypothèse de l'équipe,
+  à remplacer quand les pièces du commerce seront choisies.
+
+  Simplifications assumées (CDC §2 : « omettre la suspension ne valide pas les appuis réels ») :
+    - suspension des motrices non modélisée (roues sur axe fixe) ;
+    - castors = sphères sans frottement (pas de pivot) ;
+    - visuels en formes simples (à remplacer par des maillages Blender/SolidWorks plus tard).
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="q3600">
+
+  <!-- ====================== Arguments ====================== -->
+  <xacro:arg name="payload" default="false"/>      <!-- charge 600 kg sur le berceau -->
+  <xacro:arg name="payload_x" default="0.0"/>      <!-- déport de la charge, |x| <= 0.08 (GE-07) -->
+  <xacro:arg name="payload_mass" default="600.0"/> <!-- EX-01 / EX-02 -->
+  <xacro:arg name="meshes" default="true"/>        <!-- visuels Blender (meshes/*.dae) ou formes simples -->
+
+  <!-- ====================== Paramètres CDC ====================== -->
+  <xacro:property name="PI" value="3.14159265358979"/>
+
+  <!-- Enveloppe (EX-05) -->
+  <xacro:property name="L" value="0.950"/>
+  <xacro:property name="W" value="0.650"/>
+
+  <!-- Cadre porteur S235JR (CDC §6) -->
+  <xacro:property name="long_y" value="0.275"/>      <!-- longerons y = ±275 -->
+  <xacro:property name="long_w" value="0.030"/>      <!-- tube 50 x 30, 50 vertical -->
+  <xacro:property name="long_h" value="0.050"/>
+  <xacro:property name="cadre_z_bas" value="0.186"/> <!-- §4.1 dessous cadre -->
+  <xacro:property name="cadre_z_haut" value="0.236"/><!-- §4.1 dessus cadre -->
+  <xacro:property name="trav_lg" value="0.520"/>     <!-- longueur nette des traverses -->
+  <xacro:property name="trav_ext_z_bas" value="0.196"/>
+  <xacro:property name="renfort_x" value="0.170"/>   <!-- renforts de levage x = ±170 -->
+  <xacro:property name="decoupe_lg" value="0.260"/>  <!-- découpe passage roue 260 x 30 -->
+  <xacro:property name="decoupe_h" value="0.030"/>
+
+  <!-- Capot et jupes -->
+  <xacro:property name="capot_ep" value="0.002"/>    <!-- 236 / 238 -->
+  <xacro:property name="jupe_ep" value="0.0015"/>
+  <xacro:property name="jupe_z_bas" value="0.045"/>
+  <xacro:property name="jupe_z_haut" value="0.235"/>
+
+  <!-- Roues motrices (GE-01, GE-02, GE-04) -->
+  <xacro:property name="voie" value="0.520"/>
+  <xacro:property name="roue_r" value="0.100"/>
+  <xacro:property name="roue_lg" value="0.050"/>     <!-- HYP largeur bande PU -->
+
+  <!-- Castors (GE-03, GE-06) -->
+  <xacro:property name="castor_x" value="0.350"/>
+  <xacro:property name="castor_y" value="0.260"/>
+  <xacro:property name="castor_r" value="0.0625"/>
+  <xacro:property name="castor_H" value="0.165"/>    <!-- H_castor exemple CDC §6 -->
+
+  <!-- Levage (GE-05, §6.1) -->
+  <xacro:property name="disque_r" value="0.240"/>
+  <xacro:property name="disque_ep" value="0.012"/>
+  <xacro:property name="disque_z_bas" value="0.250"/>   <!-- surface du disque en bas -->
+  <xacro:property name="course" value="0.060"/>
+  <xacro:property name="col_x" value="0.170"/>
+  <xacro:property name="col_y" value="0.110"/>
+  <xacro:property name="col_r" value="0.010"/>
+  <xacro:property name="col_lg" value="0.140"/>
+  <xacro:property name="vis_r" value="0.010"/>          <!-- Tr20 x 4 -->
+  <xacro:property name="vis_lg" value="0.160"/>
+  <xacro:property name="moteur_lev_x" value="0.110"/>
+  <xacro:property name="effort_levage" value="8000.0"/> <!-- N ; 5945 N statique CDC + marge -->
+  <xacro:property name="vitesse_levage" value="0.020"/> <!-- HYP m/s (CC-7 : à spécifier) -->
+
+  <!-- Berceau supérieur IF-04 -->
+  <xacro:property name="berceau_lx" value="0.800"/>
+  <xacro:property name="berceau_ly" value="0.600"/>
+  <xacro:property name="berceau_h" value="0.040"/>      <!-- HYP tubes alu 40 x 40 -->
+  <xacro:property name="berceau_t" value="0.040"/>
+
+  <!-- Implantation IF-05 / IF-06 -->
+  <xacro:property name="batt_x" value="-0.310"/>
+  <xacro:property name="elec_x" value="0.340"/>
+  <xacro:property name="lidar_x" value="0.440"/>        <!-- coins opposés (modèle Blender) -->
+  <xacro:property name="lidar_y" value="0.290"/>
+  <xacro:property name="lidar_z" value="0.165"/>        <!-- HYP plan de scan -->
+  <xacro:property name="fenetre_z_bas" value="0.145"/>  <!-- fente des scanners dans les jupes -->
+  <xacro:property name="fenetre_z_haut" value="0.185"/>
+
+  <!-- Budget de masse CDC §4 (total propre 132 kg) -->
+  <xacro:property name="m_disque" value="5.86"/>
+  <xacro:property name="m_vis" value="0.39"/>
+  <xacro:property name="m_colonne" value="0.345"/>
+  <xacro:property name="m_berceau" value="6.0"/>        <!-- HYP -->
+  <!-- cadre + carénage + levage + berceau = 70 kg ; le reste du levage est dans le châssis -->
+  <xacro:property name="m_chassis" value="${70.0 - m_disque - m_vis - 4*m_colonne - m_berceau}"/>
+  <xacro:property name="m_batterie" value="18.0"/>
+  <xacro:property name="m_motoreducteur" value="8.0"/>  <!-- 24 kg = 2 x (8 + 4) -->
+  <xacro:property name="m_roue" value="4.0"/>
+  <xacro:property name="m_electronique" value="5.0"/>   <!-- 8 kg = 5 + 2 x 1.5 -->
+  <xacro:property name="m_lidar" value="1.5"/>
+  <xacro:property name="m_castor" value="3.0"/>         <!-- 12 kg / 4 -->
+
+  <!-- ====================== Matériaux ====================== -->
+  <material name="gris_clair"><color rgba="0.85 0.86 0.88 1"/></material>
+  <material name="gris_fonce"><color rgba="0.25 0.26 0.28 1"/></material>
+  <material name="acier"><color rgba="0.45 0.47 0.50 1"/></material>
+  <material name="alu"><color rgba="0.75 0.77 0.80 1"/></material>
+  <material name="noir"><color rgba="0.08 0.08 0.08 1"/></material>
+  <material name="jaune"><color rgba="0.98 0.78 0.05 1"/></material>
+  <material name="orange"><color rgba="0.95 0.45 0.10 1"/></material>
+  <material name="rouge"><color rgba="0.85 0.08 0.08 1"/></material>
+  <material name="vert"><color rgba="0.10 0.80 0.25 1"/></material>
+  <material name="bleu"><color rgba="0.15 0.35 0.75 1"/></material>
+  <material name="bois"><color rgba="0.72 0.55 0.35 1"/></material>
+
+  <!-- ====================== Macros ====================== -->
+  <xacro:macro name="inertie_boite" params="m x y z *origin">
+    <inertial>
+      <xacro:insert_block name="origin"/>
+      <mass value="${m}"/>
+      <inertia ixx="${m*(y*y+z*z)/12}" ixy="0" ixz="0"
+               iyy="${m*(x*x+z*z)/12}" iyz="0" izz="${m*(x*x+y*y)/12}"/>
+    </inertial>
+  </xacro:macro>
+
+  <!-- cylindre d'axe z (dans le repère donné par origin) -->
+  <xacro:macro name="inertie_cylindre" params="m r h *origin">
+    <inertial>
+      <xacro:insert_block name="origin"/>
+      <mass value="${m}"/>
+      <inertia ixx="${m*(3*r*r+h*h)/12}" ixy="0" ixz="0"
+               iyy="${m*(3*r*r+h*h)/12}" iyz="0" izz="${m*r*r/2}"/>
+    </inertial>
+  </xacro:macro>
+
+  <!-- boîte visuelle définie par ses bornes (x0..x1, y0..y1, z0..z1) -->
+  <xacro:macro name="boite" params="x0 x1 y0 y1 z0 z1 mat">
+    <visual>
+      <origin xyz="${(x0+x1)/2} ${(y0+y1)/2} ${(z0+z1)/2}"/>
+      <geometry><box size="${x1-x0} ${y1-y0} ${z1-z0}"/></geometry>
+      <material name="${mat}"/>
+    </visual>
+  </xacro:macro>
+
+  <!-- Visuel issu de Blender (Conception/blender/exporter_gazebo.py), exprimé dans le repère du lien -->
+  <xacro:macro name="maillage" params="nom">
+    <visual>
+      <geometry><mesh filename="file://$(find q3600_description)/meshes/${nom}.dae"/></geometry>
+    </visual>
+  </xacro:macro>
+
+  <xacro:macro name="cyl_z" params="x y z0 z1 r mat">
+    <visual>
+      <origin xyz="${x} ${y} ${(z0+z1)/2}"/>
+      <geometry><cylinder radius="${r}" length="${z1-z0}"/></geometry>
+      <material name="${mat}"/>
+    </visual>
+  </xacro:macro>
+
+  <!-- ====================== Base ====================== -->
+  <link name="base_footprint"/>
+
+  <joint name="base_joint" type="fixed">
+    <parent link="base_footprint"/>
+    <child link="base_link"/>
+    <origin xyz="0 0 0"/>
+  </joint>
+
+  <!-- base_link = cadre porteur + capot + jupes + pare-chocs + organes fixes du levage -->
+  <link name="base_link">
+    <xacro:if value="$(arg meshes)"><xacro:maillage nom="base_link"/></xacro:if>
+    <xacro:unless value="$(arg meshes)">
+    <!-- Longerons avec découpe 260 x 30 au droit des roues motrices -->
+    <xacro:macro name="longeron" params="s">
+      <xacro:boite x0="${decoupe_lg/2}" x1="${L/2}" y0="${s*long_y-long_w/2}" y1="${s*long_y+long_w/2}"
+                   z0="${cadre_z_bas}" z1="${cadre_z_haut}" mat="acier"/>
+      <xacro:boite x0="${-L/2}" x1="${-decoupe_lg/2}" y0="${s*long_y-long_w/2}" y1="${s*long_y+long_w/2}"
+                   z0="${cadre_z_bas}" z1="${cadre_z_haut}" mat="acier"/>
+      <xacro:boite x0="${-decoupe_lg/2}" x1="${decoupe_lg/2}" y0="${s*long_y-long_w/2}" y1="${s*long_y+long_w/2}"
+                   z0="${cadre_z_bas+decoupe_h}" z1="${cadre_z_haut}" mat="acier"/>
+    </xacro:macro>
+    <xacro:longeron s="1"/>
+    <xacro:longeron s="-1"/>
+
+    <!-- Traverse centrale 50 x 50 (dégagée au droit des roues) -->
+    <xacro:boite x0="-0.025" x1="0.025" y0="-0.230" y1="0.230"
+                 z0="${cadre_z_bas}" z1="${cadre_z_haut}" mat="acier"/>
+    <!-- Traverses d'extrémité 40 x 40 -->
+    <xacro:boite x0="${L/2-0.040}" x1="${L/2}" y0="${-trav_lg/2}" y1="${trav_lg/2}"
+                 z0="${trav_ext_z_bas}" z1="${cadre_z_haut}" mat="acier"/>
+    <xacro:boite x0="${-L/2}" x1="${-L/2+0.040}" y0="${-trav_lg/2}" y1="${trav_lg/2}"
+                 z0="${trav_ext_z_bas}" z1="${cadre_z_haut}" mat="acier"/>
+    <!-- Renforts de levage 40 x 40 à x = ±170 -->
+    <xacro:boite x0="${renfort_x-0.020}" x1="${renfort_x+0.020}" y0="${-trav_lg/2}" y1="${trav_lg/2}"
+                 z0="${trav_ext_z_bas}" z1="${cadre_z_haut}" mat="acier"/>
+    <xacro:boite x0="${-renfort_x-0.020}" x1="${-renfort_x+0.020}" y0="${-trav_lg/2}" y1="${trav_lg/2}"
+                 z0="${trav_ext_z_bas}" z1="${cadre_z_haut}" mat="acier"/>
+
+    <!-- Capot supérieur alu 950 x 650 x 2 (236 / 238) -->
+    <xacro:boite x0="${-L/2}" x1="${L/2}" y0="${-W/2}" y1="${W/2}"
+                 z0="${cadre_z_haut}" z1="${cadre_z_haut+capot_ep}" mat="gris_fonce"/>
+
+    <!-- Jupes latérales 1,5 mm (45 / 235) avec fente pour le plan des scanners -->
+    <xacro:macro name="jupe_laterale" params="s">
+      <xacro:boite x0="${-L/2}" x1="${L/2}" y0="${s*(W/2)-jupe_ep/2}" y1="${s*(W/2)+jupe_ep/2}"
+                   z0="${jupe_z_bas}" z1="${fenetre_z_bas}" mat="gris_clair"/>
+      <xacro:boite x0="${-L/2}" x1="${L/2}" y0="${s*(W/2)-jupe_ep/2}" y1="${s*(W/2)+jupe_ep/2}"
+                   z0="${fenetre_z_haut}" z1="${jupe_z_haut}" mat="gris_clair"/>
+      <xacro:boite x0="${-L/2}" x1="${L/2}" y0="${s*(W/2)-0.0005}" y1="${s*(W/2)+0.0005}"
+                   z0="${fenetre_z_bas}" z1="${fenetre_z_haut}" mat="noir"/>
+    </xacro:macro>
+    <xacro:jupe_laterale s="1"/>
+    <xacro:jupe_laterale s="-1"/>
+
+    <!-- Avant / arrière : pare-chocs sensibles (EX-09) + jupe haute -->
+    <xacro:macro name="face" params="s">
+      <xacro:boite x0="${s*L/2 - (s+1)*0.015}" x1="${s*L/2 - (s-1)*0.015}"
+                   y0="${-W/2+0.004}" y1="${W/2-0.004}"
+                   z0="${jupe_z_bas}" z1="${fenetre_z_bas}" mat="jaune"/>
+      <xacro:boite x0="${s*L/2-jupe_ep/2}" x1="${s*L/2+jupe_ep/2}" y0="${-W/2}" y1="${W/2}"
+                   z0="${fenetre_z_haut}" z1="${jupe_z_haut}" mat="gris_clair"/>
+    </xacro:macro>
+    <xacro:face s="1"/>
+    <xacro:face s="-1"/>
+
+    <!-- Organes fixes du levage : écrou tournant + palier sous traverse centrale,
+         motoréducteur de levage + frein, courroie, 4 bagues dans les renforts -->
+    <xacro:cyl_z x="0" y="0" z0="0.146" z1="0.186" r="0.025" mat="bleu"/>
+    <xacro:cyl_z x="${moteur_lev_x}" y="0" z0="0.066" z1="0.186" r="0.040" mat="gris_fonce"/>
+    <xacro:cyl_z x="${moteur_lev_x}" y="0" z0="0.036" z1="0.066" r="0.030" mat="rouge"/>
+    <xacro:boite x0="0" x1="${moteur_lev_x}" y0="-0.008" y1="0.008" z0="0.155" z1="0.163" mat="noir"/>
+    <xacro:cyl_z x="${col_x}" y="${col_y}" z0="0.196" z1="0.236" r="0.0175" mat="bleu"/>
+    <xacro:cyl_z x="${col_x}" y="${-col_y}" z0="0.196" z1="0.236" r="0.0175" mat="bleu"/>
+    <xacro:cyl_z x="${-col_x}" y="${col_y}" z0="0.196" z1="0.236" r="0.0175" mat="bleu"/>
+    <xacro:cyl_z x="${-col_x}" y="${-col_y}" z0="0.196" z1="0.236" r="0.0175" mat="bleu"/>
+
+    <!-- Caméra QR vers le bas (P15) -->
+    <xacro:boite x0="-0.105" x1="-0.055" y0="-0.025" y1="0.025" z0="0.065" z1="0.115" mat="noir"/>
+    </xacro:unless>
+
+    <!-- Collision simplifiée : enveloppe 950 x 650, de 45 à 238 -->
+    <collision name="enveloppe">
+      <origin xyz="0 0 ${(jupe_z_bas+cadre_z_haut+capot_ep)/2}"/>
+      <geometry><box size="${L} ${W} ${cadre_z_haut+capot_ep-jupe_z_bas}"/></geometry>
+    </collision>
+
+    <!-- HYP : masse du budget « cadre + carénage + levage » (hors pièces mobiles), CDG à z = 0,18 -->
+    <xacro:inertie_boite m="${m_chassis}" x="${L}" y="${W}" z="0.19">
+      <origin xyz="0 0 0.18"/>
+    </xacro:inertie_boite>
+  </link>
+
+  <!-- ====================== Organes fixes (liaisons encastrées) ====================== -->
+  <xacro:macro name="organe" params="nom m x y z lx ly lz mat">
+    <link name="${nom}_link">
+      <xacro:if value="$(arg meshes)"><xacro:maillage nom="${nom}"/></xacro:if>
+      <xacro:unless value="$(arg meshes)">
+      <visual>
+        <geometry><box size="${lx} ${ly} ${lz}"/></geometry>
+        <material name="${mat}"/>
+      </visual>
+      </xacro:unless>
+      <xacro:inertie_boite m="${m}" x="${lx}" y="${ly}" z="${lz}">
+        <origin xyz="0 0 0"/>
+      </xacro:inertie_boite>
+    </link>
+    <joint name="${nom}_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="${nom}_link"/>
+      <origin xyz="${x} ${y} ${z}"/>
+    </joint>
+  </xacro:macro>
+
+  <!-- Batterie 48 V (IF-05, x ≈ -310) — HYP 300 x 360 x 120, z 30 / 150 -->
+  <xacro:organe nom="batterie" m="${m_batterie}" x="${batt_x}" y="0" z="0.090"
+                lx="0.300" ly="0.360" lz="0.120" mat="bleu"/>
+  <!-- Boîtier électronique (IF-05, x ≈ +340) — HYP 180 x 360 x 110, z 30 / 140 -->
+  <xacro:organe nom="electronique" m="${m_electronique}" x="${elec_x}" y="0" z="0.085"
+                lx="0.180" ly="0.360" lz="0.110" mat="gris_fonce"/>
+
+  <!-- Arrêts d'urgence (EX-09) et voyants d'état (EX-11) sur le capot, hors berceau -->
+  <xacro:macro name="bouton" params="nom x y r h mat">
+    <link name="${nom}_link">
+      <visual>
+        <origin xyz="0 0 ${h/2}"/>
+        <geometry><cylinder radius="${r}" length="${h}"/></geometry>
+        <material name="${mat}"/>
+      </visual>
+    </link>
+    <joint name="${nom}_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="${nom}_link"/>
+      <origin xyz="${x} ${y} ${cadre_z_haut+capot_ep}"/>
+    </joint>
+  </xacro:macro>
+  <!-- avec les maillages, arrêts d'urgence (P16) et voyants (P18) sont dans base_link.dae -->
+  <xacro:unless value="$(arg meshes)">
+  <xacro:bouton nom="arret_urgence_avant" x="0.440" y="-0.290" r="0.020" h="0.030" mat="rouge"/>
+  <xacro:bouton nom="arret_urgence_arriere" x="-0.440" y="0.290" r="0.020" h="0.030" mat="rouge"/>
+  <xacro:bouton nom="voyant_avant" x="0.440" y="0.290" r="0.012" h="0.015" mat="vert"/>
+  <xacro:bouton nom="voyant_arriere" x="-0.440" y="-0.290" r="0.012" h="0.015" mat="vert"/>
+  </xacro:unless>
+
+  <!-- ====================== Modules de traction (SA1) ====================== -->
+  <xacro:macro name="traction" params="cote s">
+    <!-- motoréducteur + support suspendu (fixe dans ce modèle) -->
+    <link name="motoreducteur_${cote}_link">
+      <xacro:if value="$(arg meshes)"><xacro:maillage nom="motoreducteur_${cote}"/></xacro:if>
+      <xacro:unless value="$(arg meshes)">
+      <visual>
+        <origin xyz="0 ${-s*0.075} 0" rpy="${PI/2} 0 0"/>
+        <geometry><cylinder radius="0.050" length="0.150"/></geometry>
+        <material name="gris_fonce"/>
+      </visual>
+      <!-- platine du support moteur (épaisseur 10, dessus à z = 186) -->
+      <visual>
+        <origin xyz="0 ${-s*0.050} ${cadre_z_bas-0.005-roue_r}"/>
+        <geometry><box size="0.200 0.100 0.010"/></geometry>
+        <material name="acier"/>
+      </visual>
+      </xacro:unless>
+      <xacro:inertie_cylindre m="${m_motoreducteur}" r="0.050" h="0.150">
+        <origin xyz="0 ${-s*0.075} 0" rpy="${PI/2} 0 0"/>
+      </xacro:inertie_cylindre>
+    </link>
+    <joint name="motoreducteur_${cote}_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="motoreducteur_${cote}_link"/>
+      <origin xyz="0 ${s*(voie/2-roue_lg/2)} ${roue_r}"/>
+    </joint>
+
+    <link name="roue_${cote}_link">
+      <xacro:if value="$(arg meshes)"><xacro:maillage nom="roue_${cote}"/></xacro:if>
+      <xacro:unless value="$(arg meshes)">
+      <visual>
+        <origin rpy="${PI/2} 0 0"/>
+        <geometry><cylinder radius="${roue_r}" length="${roue_lg}"/></geometry>
+        <material name="noir"/>
+      </visual>
+      <visual>
+        <origin rpy="${PI/2} 0 0"/>
+        <geometry><cylinder radius="${roue_r*0.55}" length="${roue_lg+0.004}"/></geometry>
+        <material name="orange"/>
+      </visual>
+      </xacro:unless>
+      <collision>
+        <origin rpy="${PI/2} 0 0"/>
+        <geometry><cylinder radius="${roue_r}" length="${roue_lg}"/></geometry>
+      </collision>
+      <xacro:inertie_cylindre m="${m_roue}" r="${roue_r}" h="${roue_lg}">
+        <origin rpy="${PI/2} 0 0"/>
+      </xacro:inertie_cylindre>
+    </link>
+    <joint name="roue_${cote}_joint" type="continuous">
+      <parent link="base_link"/>
+      <child link="roue_${cote}_link"/>
+      <origin xyz="0 ${s*voie/2} ${roue_r}"/>
+      <axis xyz="0 1 0"/>
+      <limit effort="80" velocity="12"/>  <!-- HYP couple roue ; besoin CDC ≈ 43 N·m -->
+      <dynamics damping="0.1" friction="0.0"/>
+    </joint>
+
+    <gazebo reference="roue_${cote}_link">
+      <mu1>1.0</mu1>
+      <mu2>1.0</mu2>
+    </gazebo>
+  </xacro:macro>
+  <xacro:traction cote="gauche" s="1"/>
+  <xacro:traction cote="droite" s="-1"/>
+
+  <!-- ====================== Castors x 4 ====================== -->
+  <xacro:macro name="castor" params="nom sx sy">
+    <link name="castor_${nom}_link">
+      <xacro:if value="$(arg meshes)"><xacro:maillage nom="castor_${nom}"/></xacro:if>
+      <xacro:unless value="$(arg meshes)">
+      <!-- platine + cale jusqu'au dessous du cadre -->
+      <visual>
+        <origin xyz="0 0 ${(castor_H+cadre_z_bas)/2}"/>
+        <geometry><box size="0.100 0.080 ${cadre_z_bas-castor_H}"/></geometry>
+        <material name="acier"/>
+      </visual>
+      <!-- chape -->
+      <visual>
+        <origin xyz="0 0 ${(castor_r+castor_H)/2}"/>
+        <geometry><box size="0.070 0.056 ${castor_H-castor_r}"/></geometry>
+        <material name="gris_fonce"/>
+      </visual>
+      <visual>
+        <origin xyz="0 0 ${castor_r}" rpy="${PI/2} 0 0"/>
+        <geometry><cylinder radius="${castor_r}" length="0.040"/></geometry>
+        <material name="noir"/>
+      </visual>
+      </xacro:unless>
+      <collision>
+        <origin xyz="0 0 ${castor_r}"/>
+        <geometry><sphere radius="${castor_r}"/></geometry>
+      </collision>
+      <xacro:inertie_boite m="${m_castor}" x="0.10" y="0.08" z="${castor_H}">
+        <origin xyz="0 0 0.09"/>
+      </xacro:inertie_boite>
+    </link>
+    <joint name="castor_${nom}_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="castor_${nom}_link"/>
+      <origin xyz="${sx*castor_x} ${sy*castor_y} 0"/>
+    </joint>
+    <gazebo reference="castor_${nom}_link">
+      <mu1>0.0</mu1>
+      <mu2>0.0</mu2>
+    </gazebo>
+  </xacro:macro>
+  <xacro:castor nom="avant_gauche" sx="1" sy="1"/>
+  <xacro:castor nom="avant_droit" sx="1" sy="-1"/>
+  <xacro:castor nom="arriere_gauche" sx="-1" sy="1"/>
+  <xacro:castor nom="arriere_droit" sx="-1" sy="-1"/>
+
+  <!-- ====================== Levage (SA2) ====================== -->
+  <!-- repère levage_link = surface supérieure du disque -->
+  <link name="levage_link">
+    <xacro:if value="$(arg meshes)"><xacro:maillage nom="levage"/></xacro:if>
+    <xacro:unless value="$(arg meshes)">
+    <visual>
+      <origin xyz="0 0 ${-disque_ep/2}"/>
+      <geometry><cylinder radius="${disque_r}" length="${disque_ep}"/></geometry>
+      <material name="alu"/>
+    </visual>
+    </xacro:unless>
+    <collision>
+      <origin xyz="0 0 ${-disque_ep/2}"/>
+      <geometry><cylinder radius="${disque_r}" length="${disque_ep}"/></geometry>
+    </collision>
+    <!-- vis Tr20 x 4 solidaire du disque, non tournante -->
+    <xacro:unless value="$(arg meshes)">
+    <visual>
+      <origin xyz="0 0 ${-disque_ep-vis_lg/2}"/>
+      <geometry><cylinder radius="${vis_r}" length="${vis_lg}"/></geometry>
+      <material name="acier"/>
+    </visual>
+    <!-- 4 colonnes de guidage Ø20 x 140 -->
+    <xacro:macro name="colonne" params="x y">
+      <visual>
+        <origin xyz="${x} ${y} ${-disque_ep-col_lg/2}"/>
+        <geometry><cylinder radius="${col_r}" length="${col_lg}"/></geometry>
+        <material name="acier"/>
+      </visual>
+    </xacro:macro>
+    <xacro:colonne x="${col_x}" y="${col_y}"/>
+    <xacro:colonne x="${col_x}" y="${-col_y}"/>
+    <xacro:colonne x="${-col_x}" y="${col_y}"/>
+    <xacro:colonne x="${-col_x}" y="${-col_y}"/>
+    </xacro:unless>
+
+    <xacro:property name="m_lev" value="${m_disque+m_vis+4*m_colonne}"/>
+    <inertial>
+      <!-- CDG combiné disque + vis + colonnes -->
+      <origin xyz="0 0 ${(m_disque*(-disque_ep/2) + m_vis*(-disque_ep-vis_lg/2) + 4*m_colonne*(-disque_ep-col_lg/2))/m_lev}"/>
+      <mass value="${m_lev}"/>
+      <inertia ixx="${m_disque*(3*disque_r*disque_r+disque_ep*disque_ep)/12 + 4*m_colonne*col_y*col_y}"
+               ixy="0" ixz="0"
+               iyy="${m_disque*(3*disque_r*disque_r+disque_ep*disque_ep)/12 + 4*m_colonne*col_x*col_x}"
+               iyz="0"
+               izz="${m_disque*disque_r*disque_r/2 + 4*m_colonne*(col_x*col_x+col_y*col_y)}"/>
+    </inertial>
+  </link>
+  <joint name="levage_joint" type="prismatic">
+    <parent link="base_link"/>
+    <child link="levage_link"/>
+    <origin xyz="0 0 ${disque_z_bas}"/>
+    <axis xyz="0 0 1"/>
+    <limit lower="0.0" upper="${course}" effort="${effort_levage}" velocity="${vitesse_levage}"/>
+    <dynamics damping="50.0" friction="0.0"/>
+  </joint>
+
+  <!-- Berceau supérieur 800 x 600 (IF-04) fixé sur le disque -->
+  <link name="berceau_link">
+    <xacro:boite x0="${-berceau_lx/2}" x1="${berceau_lx/2}" y0="${berceau_ly/2-berceau_t}" y1="${berceau_ly/2}"
+                 z0="0" z1="${berceau_h}" mat="orange"/>
+    <xacro:boite x0="${-berceau_lx/2}" x1="${berceau_lx/2}" y0="${-berceau_ly/2}" y1="${-berceau_ly/2+berceau_t}"
+                 z0="0" z1="${berceau_h}" mat="orange"/>
+    <xacro:boite x0="${berceau_lx/2-berceau_t}" x1="${berceau_lx/2}" y0="${-berceau_ly/2+berceau_t}" y1="${berceau_ly/2-berceau_t}"
+                 z0="0" z1="${berceau_h}" mat="orange"/>
+    <xacro:boite x0="${-berceau_lx/2}" x1="${-berceau_lx/2+berceau_t}" y0="${-berceau_ly/2+berceau_t}" y1="${berceau_ly/2-berceau_t}"
+                 z0="0" z1="${berceau_h}" mat="orange"/>
+    <xacro:boite x0="-0.020" x1="0.020" y0="${-berceau_ly/2+berceau_t}" y1="${berceau_ly/2-berceau_t}"
+                 z0="0" z1="${berceau_h}" mat="orange"/>
+    <xacro:boite x0="${-berceau_lx/2+berceau_t}" x1="${berceau_lx/2-berceau_t}" y0="-0.020" y1="0.020"
+                 z0="0" z1="${berceau_h}" mat="orange"/>
+    <collision>
+      <origin xyz="0 0 ${berceau_h/2}"/>
+      <geometry><box size="${berceau_lx} ${berceau_ly} ${berceau_h}"/></geometry>
+    </collision>
+    <xacro:inertie_boite m="${m_berceau}" x="${berceau_lx}" y="${berceau_ly}" z="${berceau_h}">
+      <origin xyz="0 0 ${berceau_h/2}"/>
+    </xacro:inertie_boite>
+  </link>
+  <joint name="berceau_joint" type="fixed">
+    <parent link="levage_link"/>
+    <child link="berceau_link"/>
+    <origin xyz="0 0 0"/>
+  </joint>
+
+  <!-- Charge utile optionnelle : demi-palette 800 x 600 + marchandise, 600 kg (EX-01) -->
+  <xacro:if value="$(arg payload)">
+    <xacro:property name="charge_h" value="0.400"/> <!-- HYP hauteur palette + charge -->
+    <link name="charge_link">
+      <visual>
+        <origin xyz="0 0 0.072"/>
+        <geometry><box size="0.800 0.600 0.144"/></geometry>
+        <material name="bois"/>
+      </visual>
+      <visual>
+        <origin xyz="0 0 ${0.144 + (charge_h-0.144)/2}"/>
+        <geometry><box size="0.780 0.580 ${charge_h-0.144}"/></geometry>
+        <material name="gris_clair"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 ${charge_h/2}"/>
+        <geometry><box size="0.800 0.600 ${charge_h}"/></geometry>
+      </collision>
+      <xacro:inertie_boite m="$(arg payload_mass)" x="0.800" y="0.600" z="${charge_h}">
+        <origin xyz="0 0 ${charge_h/2}"/>
+      </xacro:inertie_boite>
+    </link>
+    <joint name="charge_joint" type="fixed">
+      <parent link="berceau_link"/>
+      <child link="charge_link"/>
+      <origin xyz="$(arg payload_x) 0 ${berceau_h}"/>
+    </joint>
+  </xacro:if>
+
+  <!-- ====================== Capteurs ====================== -->
+  <!-- 2 scanners de sécurité en coins opposés, 270° chacun (EX-10) -->
+  <xacro:macro name="lidar" params="nom sx sy yaw">
+    <link name="lidar_${nom}_link">
+      <xacro:if value="$(arg meshes)"><xacro:maillage nom="lidar_${nom}"/></xacro:if>
+      <xacro:unless value="$(arg meshes)">
+      <visual>
+        <geometry><cylinder radius="0.040" length="0.060"/></geometry>
+        <material name="jaune"/>
+      </visual>
+      <visual>
+        <origin xyz="0 0 0.0"/>
+        <geometry><cylinder radius="0.041" length="0.020"/></geometry>
+        <material name="noir"/>
+      </visual>
+      </xacro:unless>
+      <xacro:inertie_cylindre m="${m_lidar}" r="0.040" h="0.060">
+        <origin xyz="0 0 0"/>
+      </xacro:inertie_cylindre>
+    </link>
+    <joint name="lidar_${nom}_joint" type="fixed">
+      <parent link="base_link"/>
+      <child link="lidar_${nom}_link"/>
+      <origin xyz="${sx*lidar_x} ${sy*lidar_y} ${lidar_z}" rpy="0 0 ${yaw}"/>
+    </joint>
+    <gazebo reference="lidar_${nom}_link">
+      <sensor name="lidar_${nom}" type="gpu_lidar">
+        <gz_frame_id>lidar_${nom}_link</gz_frame_id>
+        <topic>/scan_${nom}</topic>
+        <update_rate>25</update_rate>
+        <always_on>true</always_on>
+        <visualize>true</visualize>
+        <lidar>
+          <scan>
+            <horizontal>
+              <samples>541</samples>
+              <resolution>1</resolution>
+              <min_angle>${-3*PI/4}</min_angle>
+              <max_angle>${3*PI/4}</max_angle>
+            </horizontal>
+            <vertical>
+              <samples>1</samples>
+              <resolution>1</resolution>
+              <min_angle>0</min_angle>
+              <max_angle>0</max_angle>
+            </vertical>
+          </scan>
+          <range>
+            <min>0.10</min>
+            <max>25.0</max>
+            <resolution>0.01</resolution>
+          </range>
+          <noise>
+            <type>gaussian</type>
+            <mean>0.0</mean>
+            <stddev>0.01</stddev>
+          </noise>
+        </lidar>
+      </sensor>
+    </gazebo>
+  </xacro:macro>
+  <xacro:lidar nom="avant" sx="1" sy="1" yaw="${PI/4}"/>
+  <xacro:lidar nom="arriere" sx="-1" sy="-1" yaw="${-3*PI/4}"/>
+
+  <!-- Centrale inertielle dans le boîtier électronique -->
+  <link name="imu_link"/>
+  <joint name="imu_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="imu_link"/>
+    <origin xyz="${elec_x} 0 0.100"/>
+  </joint>
+  <gazebo reference="imu_link">
+    <sensor name="imu" type="imu">
+      <gz_frame_id>imu_link</gz_frame_id>
+      <topic>/imu</topic>
+      <update_rate>100</update_rate>
+      <always_on>true</always_on>
+    </sensor>
+  </gazebo>
+
+  <!-- ====================== Plugins Gazebo ====================== -->
+  <gazebo>
+    <!-- Traction différentielle : v <= 1,0 m/s ; a <= 0,5 m/s² (EX-07) -->
+    <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
+      <left_joint>roue_gauche_joint</left_joint>
+      <right_joint>roue_droite_joint</right_joint>
+      <wheel_separation>${voie}</wheel_separation>
+      <wheel_radius>${roue_r}</wheel_radius>
+      <max_linear_velocity>1.0</max_linear_velocity>
+      <min_linear_velocity>-1.0</min_linear_velocity>
+      <max_linear_acceleration>0.5</max_linear_acceleration>
+      <min_linear_acceleration>-0.8</min_linear_acceleration>  <!-- freinage EX-08 -->
+      <max_angular_velocity>1.0</max_angular_velocity>
+      <min_angular_velocity>-1.0</min_angular_velocity>
+      <max_angular_acceleration>1.0</max_angular_acceleration>
+      <min_angular_acceleration>-1.0</min_angular_acceleration>
+      <topic>/cmd_vel</topic>
+      <odom_topic>/odom</odom_topic>
+      <tf_topic>/tf</tf_topic>
+      <frame_id>odom</frame_id>
+      <child_frame_id>base_footprint</child_frame_id>
+      <odom_publish_frequency>50</odom_publish_frequency>
+    </plugin>
+
+    <!-- Levage : consigne de position 0 .. 0,060 m sur /levage/cmd -->
+    <plugin filename="gz-sim-joint-position-controller-system"
+            name="gz::sim::systems::JointPositionController">
+      <joint_name>levage_joint</joint_name>
+      <topic>/levage/cmd</topic>
+      <!-- PID en effort (N), saturé à l'effort du motoréducteur de levage -->
+      <p_gain>400000</p_gain>
+      <i_gain>200000</i_gain>
+      <d_gain>40000</d_gain>
+      <i_max>${effort_levage}</i_max>
+      <i_min>${-effort_levage}</i_min>
+      <cmd_max>${effort_levage}</cmd_max>
+      <cmd_min>${-effort_levage}</cmd_min>
+    </plugin>
+
+    <plugin filename="gz-sim-joint-state-publisher-system"
+            name="gz::sim::systems::JointStatePublisher">
+      <topic>/joint_states</topic>
+    </plugin>
+  </gazebo>
+
+</robot>

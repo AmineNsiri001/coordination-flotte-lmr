@@ -1,0 +1,151 @@
+Panels:
+- Class: rviz_common/Displays
+  Name: Displays
+Visualization Manager:
+  Class: ''
+  Displays:
+  - Class: rviz_default_plugins/Grid
+    Name: Grille
+    Enabled: true
+    Cell Size: 1
+    Plane Cell Count: 40
+  - Class: rviz_default_plugins/Map
+    Name: Carte
+    Enabled: true
+    Topic:
+      Value: /map
+      Durability Policy: Transient Local
+    Alpha: 0.8
+  - Class: rviz_default_plugins/Map
+    Name: r1 costmap globale
+    Enabled: false
+    Topic:
+      Value: /r1/global_costmap/costmap
+    Color Scheme: costmap
+    Alpha: 0.4
+  - Class: rviz_default_plugins/LaserScan
+    Name: r1 scan
+    Enabled: true
+    Topic:
+      Value: /r1/scan
+      Reliability Policy: Best Effort
+    Color Transformer: FlatColor
+    Color: 255; 80; 80
+    Size (m): 0.05
+  - Class: rviz_default_plugins/Path
+    Name: r1 chemin
+    Enabled: true
+    Topic:
+      Value: /r1/plan
+    Color: 255; 80; 80
+    Line Width: 0.05
+    Line Style: Billboards
+  - Class: rviz_default_plugins/Polygon
+    Name: r1 emprise
+    Enabled: true
+    Topic:
+      Value: /r1/local_costmap/published_footprint
+    Color: 255; 80; 80
+  - Class: rviz_default_plugins/PoseArray
+    Name: r1 particules AMCL
+    Enabled: false
+    Topic:
+      Value: /r1/particle_cloud
+      Reliability Policy: Best Effort
+    Color: 255; 80; 80
+  - Class: rviz_default_plugins/Map
+    Name: r2 costmap globale
+    Enabled: false
+    Topic:
+      Value: /r2/global_costmap/costmap
+    Color Scheme: costmap
+    Alpha: 0.4
+  - Class: rviz_default_plugins/LaserScan
+    Name: r2 scan
+    Enabled: true
+    Topic:
+      Value: /r2/scan
+      Reliability Policy: Best Effort
+    Color Transformer: FlatColor
+    Color: 80; 200; 80
+    Size (m): 0.05
+  - Class: rviz_default_plugins/Path
+    Name: r2 chemin
+    Enabled: true
+    Topic:
+      Value: /r2/plan
+    Color: 80; 200; 80
+    Line Width: 0.05
+    Line Style: Billboards
+  - Class: rviz_default_plugins/Polygon
+    Name: r2 emprise
+    Enabled: true
+    Topic:
+      Value: /r2/local_costmap/published_footprint
+    Color: 80; 200; 80
+  - Class: rviz_default_plugins/PoseArray
+    Name: r2 particules AMCL
+    Enabled: false
+    Topic:
+      Value: /r2/particle_cloud
+      Reliability Policy: Best Effort
+    Color: 80; 200; 80
+  - Class: rviz_default_plugins/Map
+    Name: r3 costmap globale
+    Enabled: false
+    Topic:
+      Value: /r3/global_costmap/costmap
+    Color Scheme: costmap
+    Alpha: 0.4
+  - Class: rviz_default_plugins/LaserScan
+    Name: r3 scan
+    Enabled: true
+    Topic:
+      Value: /r3/scan
+      Reliability Policy: Best Effort
+    Color Transformer: FlatColor
+    Color: 80; 120; 255
+    Size (m): 0.05
+  - Class: rviz_default_plugins/Path
+    Name: r3 chemin
+    Enabled: true
+    Topic:
+      Value: /r3/plan
+    Color: 80; 120; 255
+    Line Width: 0.05
+    Line Style: Billboards
+  - Class: rviz_default_plugins/Polygon
+    Name: r3 emprise
+    Enabled: true
+    Topic:
+      Value: /r3/local_costmap/published_footprint
+    Color: 80; 120; 255
+  - Class: rviz_default_plugins/PoseArray
+    Name: r3 particules AMCL
+    Enabled: false
+    Topic:
+      Value: /r3/particle_cloud
+      Reliability Policy: Best Effort
+    Color: 80; 120; 255
+  Enabled: true
+  Global Options:
+    Fixed Frame: map
+    Background Color: 48; 48; 48
+    Frame Rate: 30
+  Tools:
+  - Class: rviz_default_plugins/MoveCamera
+  - Class: rviz_default_plugins/Measure
+  - Class: rviz_default_plugins/SetGoal
+    Topic:
+      Value: /r1/goal_pose
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Scale: 18
+      X: -1.5
+      Y: -6
+      Angle: 0
+    Saved: null
+Window Geometry:
+  Width: 1200
+  Height: 900

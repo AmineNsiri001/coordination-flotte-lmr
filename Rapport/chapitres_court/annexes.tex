@@ -1,0 +1,157 @@
+% =====================================================================
+%  ANNEXES
+% =====================================================================
+\appendix
+\chapter{Configuration complète de la cellule}
+\label{ann:cellule}
+
+Fichier \texttt{config/cellule.yaml}, source unique du monde Gazebo et des missions du coordinateur.
+
+\begin{lstlisting}
+cellule:
+  distance_securite: 1.8      # m
+  vitesse_vide: 0.8           # m/s
+  vitesse_charge: 0.5         # m/s
+  vitesse_rotation: 0.6       # rad/s
+  hauteur_levage: 0.06        # m
+  seuil_recharge: 25          # %
+  seuil_reprise: 90           # %
+
+noeuds:
+  # nœuds d'accès
+  E3:  {x:  2.0, y:   0.0, type: voie}
+  E4:  {x:  2.0, y:   4.0, type: voie}
+  E5:  {x:  2.0, y:   8.0, type: voie}
+  H1:  {x:  0.5, y:  12.0, type: voie}
+  H2:  {x: -1.5, y:  12.0, type: voie}
+  H3:  {x: -3.5, y:  12.0, type: voie}
+  O1:  {x: -5.0, y:  10.0, type: voie}
+  O2:  {x: -5.0, y:   6.0, type: voie}
+  O3:  {x: -5.0, y:   2.0, type: voie}
+  B1:  {x: -3.0, y: -22.0, type: voie}
+  B2:  {x:  0.0, y: -22.0, type: voie}
+
+  # postes
+  K1:  {x: -3.0, y:  10.0, type: poste}
+  K2:  {x: -3.0, y:   6.0, type: poste}
+  K3:  {x: -3.0, y:   2.0, type: poste}
+  P1:  {x:  0.0, y:   8.0, type: poste}
+  P2:  {x:  0.0, y:   4.0, type: poste}
+  P3:  {x:  0.0, y:   0.0, type: poste}
+  Q1:  {x: -3.0, y: -28.0, type: poste}
+  Q2:  {x:  0.0, y: -28.0, type: poste}
+
+  # parkings
+  C1:  {x:  0.5, y:  15.0, type: parking}
+  C2:  {x: -1.5, y:  15.0, type: parking}
+  C3:  {x: -3.5, y:  15.0, type: parking}
+
+  # bornes de charge
+  A1:  {x: -6.0, y: -19.0, type: voie}
+  A2:  {x: -6.0, y: -21.5, type: voie}
+  S1:  {x: -8.0, y: -19.0, type: borne}
+  S2:  {x: -8.0, y: -21.5, type: borne}
+
+# antennes [nœud d'accès, poste]
+antennes:
+  - [O1, K1]
+  - [O2, K2]
+  - [O3, K3]
+  - [E5, P1]
+  - [E4, P2]
+  - [E3, P3]
+  - [B1, Q1]
+  - [B2, Q2]
+  - [H1, C1]
+  - [H2, C2]
+  - [H3, C3]
+  - [A1, S1]
+  - [A2, S2]
+
+postes:
+  K1: {nom: "Stock 1",           role: stock,      palette: true}
+  K2: {nom: "Stock 2",           role: stock,      palette: true}
+  K3: {nom: "Stock 3",           role: stock,      palette: true}
+  P1: {nom: "Poste de travail 1", role: production, palette: false}
+  P2: {nom: "Poste de travail 2", role: production, palette: false}
+  P3: {nom: "Poste de travail 3", role: production, palette: true}
+  Q1: {nom: "Quai d'expédition 1", role: expedition, palette: false}
+  Q2: {nom: "Quai d'expédition 2", role: expedition, palette: false}
+
+robots:
+  r1: {parking: C1}
+  r2: {parking: C2}
+  r3: {parking: C3}
+\end{lstlisting}
+
+\chapter{Messages échangés entre le coordinateur et les robots}
+\label{ann:messages}
+
+\section*{Mission envoyée à un robot (\texttt{/rX/mission}), exemple simplifié}
+\begin{lstlisting}
+{"mission_id": 1, "continuer": true,
+ "etapes": [
+   {"type": "aller",    "x": -3.5, "y": 15.0, "yaw": 1.57, "action": "garer", "poste": "C3"},
+   {"type": "aller",    "x": -5.0, "y": 10.0, "yaw": 0.0,  "action": null,    "poste": "K1"},
+   {"type": "accoster", "x": -3.0, "y": 10.0, "yaw": 0.0,  "action": "lever", "poste": "K1"},
+   {"type": "sortir",   "x": -5.0, "y": 10.0, "yaw": 0.0,  "action": null,    "poste": "K1"},
+   {"type": "aller",    "x":  2.0, "y":  8.0, "yaw": 3.14, "action": null,    "poste": "P1"},
+   {"type": "accoster", "x":  0.0, "y":  8.0, "yaw": 3.14, "action": "poser", "poste": "P1"},
+   {"type": "sortir",   "x":  2.0, "y":  8.0, "yaw": 3.14, "action": null,    "poste": "P1"},
+   {"type": "aller",    "x": -3.5, "y": 15.0, "yaw": 1.57, "action": "garer", "poste": "C3"}]}
+\end{lstlisting}
+La première étape est la position de départ. Les étapes \texttt{aller} sont confiées à Nav2, les étapes \texttt{accoster} et \texttt{sortir} sont faites par l'agent. Pour envoyer le robot se recharger, le coordinateur remplace la dernière étape par \texttt{\{"type": "aller", ..., "action": "charger", "poste": "S1"\}}.
+
+\section*{État publié par un robot (\texttt{/rX/etat}, 5 Hz)}
+\begin{lstlisting}
+{"nom": "r3", "x": -4.98, "y": 10.15, "yaw": 0.02, "xv": -4.95, "yv": 10.10,
+ "soc": 27.3, "charge": false, "etat": "accostage", "mission_id": 1, "p": 1,
+ "v": 0.2, "relances_nav2": 0, "actions_faites": []}
+\end{lstlisting}
+\texttt{x, y, yaw} : pose estimée par AMCL ; \texttt{xv, yv} : pose vraie (mesures seulement) ; \texttt{p} : dernière étape atteinte.
+
+\section*{Messages du coordinateur LLM}
+Contrôle à blanc d'un plan : la demande est envoyée sur le topic des ordres et la réponse arrive sur celui des réponses (\texttt{/coordination/reponses}) ; rien n'est créé :
+\begin{lstlisting}
+{"type": "verifier_plan", "id": "plan-7", "ordres": [
+   {"type": "transport", "source": "K1", "destination": "Q2", "priorite": "urgente", "robot": "r3"}]}
+{"id": "plan-7", "resultats": [{"ok": false, "raisons": ["poste Q2 occupé"]}]}
+\end{lstlisting}
+Après confirmation par l'opérateur, la réponse à un ordre identifié contient les champs \texttt{id}, \texttt{ok}, \texttt{raisons} et \texttt{tache}. Le journal est aussi publié en JSON sur \texttt{/coordination/evenements} (\texttt{t}, \texttt{type}, \texttt{robot}, \texttt{tache}, \texttt{details}) ; le tableau de bord en tire les alertes et les comptes rendus du fil de discussion.
+
+\chapter{Commandes utiles}
+\label{ann:commandes}
+
+\begin{lstlisting}[language=bash]
+# compilation
+cd ~/Projects/Projet_semestriel_5/simulation
+colcon build --packages-select lmr_coordination && source install/setup.bash
+
+# simulation avec fenêtre, scénario nominal
+ros2 launch lmr_coordination simulation.launch.py scenario:=nominal
+
+# cartographie (une fois), puis navigation
+ros2 launch lmr_coordination cartographie.launch.py
+ros2 launch lmr_coordination navigation.launch.py
+
+# tous les essais, puis les figures
+./src/lmr_coordination/scripts/lancer_essais.sh
+
+# ordre envoyé à la main
+ros2 topic pub --once /coordination/ordres std_msgs/msg/String \
+  "{data: '{\"type\": \"transport\", \"source\": \"K1\", \"destination\": \"P1\"}'}"
+
+# tableaux de bord : terminal, web (http://localhost:8080)
+ros2 run lmr_coordination tableau_bord
+ros2 run lmr_coordination dashboard
+
+# coordinateur LLM : clé API, puis évaluation sur 31 phrases
+./src/lmr_coordination/scripts/saisir_cle_gemini.sh
+python3 src/lmr_coordination/scripts/evaluer_llm.py
+
+# simulation sans scénario
+ros2 launch lmr_coordination simulation.launch.py
+
+# tests unitaires
+python3 -m pytest -q src/lmr_coordination/test/
+\end{lstlisting}

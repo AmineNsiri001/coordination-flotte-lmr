@@ -1,0 +1,545 @@
+% =====================================================================
+%  CHAPITRE 6 — ESSAIS ET RÉSULTATS
+% =====================================================================
+\chapter{Essais et résultats}
+\label{chap:essais}
+
+\section{Introduction}
+
+Ce chapitre évalue la flotte et son coordinateur LLM sur une série d'essais en simulation. Nous voulons répondre à sept questions :
+\begin{enumerate}
+  \item la flotte réalise-t-elle correctement les transports demandés, avec des robots qui se localisent eux-mêmes sur la carte ?
+  \item la coordination apporte-t-elle réellement de la sécurité, et à quel prix ?
+  \item le système résiste-t-il aux situations difficiles : tâche urgente, panne, ordres impossibles, retard réseau, longue durée ?
+  \item les deux bornes de charge suffisent-elles à trois robots ?
+  \item les résultats sont-ils reproductibles ?
+  \item un robot qui ne répond plus ou reste coincé est-il détecté et remplacé ?
+  \item le coordinateur LLM transforme-t-il correctement les demandes de l'opérateur en ordres, et assez vite ?
+\end{enumerate}
+
+% ---------------------------------------------------------------------
+\section{Protocole}
+% ---------------------------------------------------------------------
+
+\subsection{Scénarios}
+
+Un scénario est un fichier qui donne une liste d'ordres datés, les batteries de départ des robots et, éventuellement, des pannes (annexe~\ref{ann:scenarios}). Le tableau~\ref{tab:scenarios} présente les essais réalisés.
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Essais réalisés}
+\label{tab:scenarios}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{>{\bfseries\raggedright\arraybackslash}p{1cm} >{\raggedright\arraybackslash}p{3.3cm} Y}
+\toprule
+Essai & Scénario et réglage & Ce qui est testé \\
+\midrule
+E1 & nominal, « plus proche » & fonctionnement normal : 5 transports pour 3 robots, avec dépendances ; répété 3 fois \\
+E2 & nominal, FIFO & effet de la stratégie d'affectation \\
+E3 & nominal, sans coordination & effet de la règle de priorité (désactivée) ; répété 3 fois \\
+E4 & nominal, latence 0,5 s et 2 s & effet d'un retard réseau ; 2 s rejoué après correction de l'accostage \\
+E5 & urgence & tâche urgente quand les 3 robots sont occupés \\
+E6 & panne & panne d'un robot, réaffectation et évacuation \\
+E7 & refus & 4 ordres impossibles mêlés à un ordre valide \\
+E8 & nominal avec caméras & 4\textsuperscript{e} répétition du nominal (les vues de Gazebo du chapitre~\ref{chap:simulation} ont été prises lors d'une exécution séparée, avec fenêtre) \\
+E9 & endurance & 7 tâches enchaînées avec dépendances \\
+E10 & recharge & 3 robots à batterie basse pour 2 bornes de charge \\
+E11 & silence & un robot cesse de répondre pendant 70~s, puis répond de nouveau \\
+E12 & coincement & une caisse bloque le point d'approche d'un poste \\
+E13 & nominal, code final & non-régression après l'ajout du LLM, du silence et du coincement \\
+E14 & nominal, accostage corrigé & non-régression après la correction de l'accostage \\
+LLM & 31 phrases & justesse et rapidité du coordinateur LLM (sans Gazebo) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Le scénario nominal (listing~\ref{lst:nominal}) a été construit pour créer des difficultés : les trois premiers ordres arrivent en même temps, donc les trois robots quittent ensemble des parkings voisins et se croisent ; la tâche T4 ne peut commencer que lorsque la palette de P3 est partie ; la tâche T5 doit attendre que la palette de T1 soit arrivée en P1.
+
+\begin{lstlisting}[caption={Scénario nominal}, label={lst:nominal}]
+batteries: {r1: 90, r2: 80, r3: 70}
+evenements:
+  - {t: 0,  ordre: {type: transport, source: K1, destination: P1}}  # T1
+  - {t: 0,  ordre: {type: transport, source: K2, destination: P2}}  # T2
+  - {t: 0,  ordre: {type: transport, source: P3, destination: Q1}}  # T3
+  - {t: 5,  ordre: {type: transport, source: K3, destination: P3}}  # T4
+  - {t: 10, ordre: {type: transport, source: P1, destination: Q2}}  # T5
+\end{lstlisting}
+
+\subsection{Indicateurs}
+
+Les indicateurs du tableau~\ref{tab:indicateurs} sont calculés automatiquement à partir des fichiers enregistrés par le coordinateur.
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Indicateurs mesurés}
+\label{tab:indicateurs}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{>{\bfseries\raggedright\arraybackslash}p{4.2cm} Y}
+\toprule
+Indicateur & Définition \\
+\midrule
+Tâches terminées & nombre de palettes posées au bon poste \\
+Durée totale & temps entre le premier ordre et la dernière palette posée \\
+Durée moyenne d'une tâche & temps moyen entre la création d'une tâche et la pose de sa palette \\
+Cessions de passage & nombre de fois où un robot a dû céder le passage à un autre \\
+Dégagements & nombre de manœuvres de dégagement (deux robots immobilisés l'un contre l'autre) \\
+Arrêts de sécurité lidar & nombre de déclenchements de l'arrêt de sécurité \\
+Distance minimale & plus petite distance mesurée entre les centres de deux robots (poses vraies) \\
+Erreur d'accostage & écart entre la position vraie du robot et le centre du poste au moment de lever ou poser \\
+Erreur de localisation & écart entre la pose estimée par AMCL et la pose vraie, sur tout l'essai \\
+Position finale des palettes & écart, mesuré dans Gazebo à la fin de l'essai, entre chaque palette et le centre du poste où le coordinateur la croit posée \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+La distance minimale est à comparer à deux seuils. Le premier est la distance de sécurité (1,8~m), sous laquelle la règle de priorité intervient. Le second est la distance de contact. Deux robots à vide alignés se touchent quand leurs centres sont à moins de 0,95~m (leur longueur). Une palette de 1,2~m déborde du robot : quand un robot chargé et un robot à vide sont alignés, ils se touchent dès que leurs centres sont à moins de $0{,}6 + 0{,}475 \approx 1{,}08$~m.
+
+\subsection{Conditions}
+
+Les essais E1 à E10 (sauf les répétitions de E3 et la reprise de E4, jouées à la fin avec le code final) ont été lancés à la suite par un script, sans fenêtre graphique, avec le code de la coordination (Nav2, règle de priorité, dégagement, bornes de charge) avant l'ajout du coordinateur LLM et de la gestion des robots bloqués. Ces ajouts ne changent pas le chemin des ordres de scénario : l'essai de non-régression E13, joué avec le code final, le confirme (section~\ref{sec:regression}). Les essais E11 et E12 ont été joués avec le tableau de bord ouvert, pour en prendre les captures. La carte utilisée est celle construite par SLAM au chapitre~\ref{chap:simulation} ; le piéton de l'entrepôt fait des allers-retours en travers de l'allée, en $y = -10$~m, pendant tous les essais. Les durées sont exprimées en temps simulé et comptées depuis le premier ordre. Les essais de mise au point, faits avec des versions intermédiaires du code, ne sont pas utilisés ici.
+
+% ---------------------------------------------------------------------
+\section{Scénario nominal (E1)}
+% ---------------------------------------------------------------------
+
+\subsection{Déroulement}
+
+Les cinq palettes sont livrées en \textbf{256,2~s}. Le déroulement est le suivant :
+\begin{itemize}
+  \item dès le premier ordre, les trois premières tâches sont affectées : T1 (K1 $\to$ P1) à r3, T2 (K2 $\to$ P2) à r2 et T3 (P3 $\to$ Q1) à r1 ; chaque robot reçoit le stock le plus proche de son parking ;
+  \item à $t = 7{,}5$~s, r2 et r3 quittent leurs parkings voisins en se rapprochant : r2, dont la tâche a été affectée après celle de r3, \textbf{cède le passage} pendant 3~s puis repart ;
+  \item T4 (K3 $\to$ P3) et T5 (P1 $\to$ Q2) restent en attente, car leurs postes ne sont pas encore prêts ;
+  \item dès que r2 pose sa palette en P2, il reçoit T4 ; dès que r3 pose la sienne en P1, il reçoit T5 et repart chercher cette même palette, sans repasser par son parking ;
+  \item la dernière palette est posée en Q2 à $t = 256$~s.
+\end{itemize}
+
+Le diagramme de Gantt de la figure~\ref{fig:gantt_e1} montre l'activité de chaque robot, et la figure~\ref{fig:traj_e1} leurs trajets. Les trajets ne suivent plus de voies tracées : Nav2 prend le chemin le plus court sur la carte, en contournant les supports et les autres robots.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{E1_nominal_gantt.png}
+\caption{Scénario nominal : activité des robots}
+\label{fig:gantt_e1}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[height=0.6\textheight]{E1_nominal_trajectoires.png}
+\caption{Scénario nominal : trajectoires réelles des trois robots (trait épais : robot chargé)}
+\label{fig:traj_e1}
+\end{figure}
+
+\subsection{Comparaison avec la première version}
+
+La première version du projet, où les robots suivaient un graphe de voies à sens unique protégé par des verrous de nœuds, livrait les mêmes cinq palettes en 437,8~s. La version Nav2 le fait en 256 à 283~s, soit \textbf{environ 40~\% plus vite} (35 à 42~\% selon l'essai). Deux raisons à cela : les robots prennent le chemin le plus court au lieu de faire le tour de la boucle, et ils ne s'arrêtent plus à chaque nœud pour attendre un verrou. En contrepartie, les robots se croisent de plus près (section suivante).
+
+\subsection{Distance entre les robots}
+
+La figure~\ref{fig:dmin_e1} montre, à chaque instant, la plus petite distance entre deux robots. Elle ne descend jamais sous \textbf{1,47~m}. Ce minimum est atteint à $t = 9$~s, quand r2 et r3 quittent leurs parkings, distants de 2~m, presque en même temps : c'est justement la situation qui déclenche la cession de passage. Le reste du temps, les robots restent largement au-dessus de la distance de sécurité.
+
+Contrairement aux verrous de la première version, la règle de priorité ne garantit pas une distance minimale de 1,8~m : elle n'agit qu'une fois les robots à moins de 1,8~m l'un de l'autre, et seulement s'ils se dirigent l'un vers l'autre. La distance mesurée reste toutefois nettement au-dessus du contact (1,08~m pour un robot chargé), et l'arrêt de sécurité lidar ne s'est jamais déclenché.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{E1_nominal_distance_min.png}
+\caption{Scénario nominal : distance minimale entre deux robots au cours du temps}
+\label{fig:dmin_e1}
+\end{figure}
+
+\subsection{Localisation, accostage et position des palettes}
+
+Pendant tout l'essai, l'erreur de localisation d'AMCL est de \textbf{6,3~cm en moyenne}. Elle monte brièvement jusqu'à 41~cm, en déplacement, puis AMCL la corrige. Cette erreur ne gêne pas l'accostage : en se recalant sur les murets des supports, le robot s'arrête à \textbf{0,3~cm en moyenne} (0,5~cm au plus) du centre du poste. À la fin de l'essai, la position réelle des palettes, lue dans Gazebo, est à 0,5~cm au plus du centre de leur poste d'arrivée, à la bonne hauteur : les palettes ont réellement été transportées et posées au bon endroit.
+
+\subsection{Batterie}
+
+La figure~\ref{fig:batt_e1} montre l'évolution des batteries. Les pentes sont plus fortes pendant les trajets chargés. Aucun robot n'approche du seuil de recharge de 25~\% : les bornes ne servent pas dans ce scénario.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.8\linewidth]{E1_nominal_batterie.png}
+\caption{Scénario nominal : état de charge des batteries}
+\label{fig:batt_e1}
+\end{figure}
+
+\subsection{Reproductibilité}
+
+Le scénario nominal a été joué quatre fois (E1, deux répétitions, et E8). Les cinq palettes sont livrées à chaque fois, avec les mêmes affectations. La durée totale varie entre \textbf{256,2 et 283,0~s} (moyenne 266~s), et la distance minimale entre 1,28 et 1,47~m. La première version, entièrement déterministe, donnait exactement la même durée à chaque essai. Avec Nav2, de petites différences (instant exact où un robot voit l'autre, chemin choisi) changent l'ordre de passage à un croisement, ce qui peut coûter quelques dizaines de secondes. Dans la troisième répétition, par exemple, deux robots se sont immobilisés face à face et un dégagement a été nécessaire (+27~s). Les conclusions, elles, ne changent pas d'un essai à l'autre.
+
+% ---------------------------------------------------------------------
+\section{Apport de la coordination (E2, E3, E4)}
+% ---------------------------------------------------------------------
+
+Le scénario nominal a été rejoué en changeant un seul réglage à la fois. La figure~\ref{fig:comparaison} et le tableau~\ref{tab:comparaison} résument les résultats.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{comparaison_nominal.png}
+\caption{Scénario nominal : comparaison des variantes (orange : sans coordination, trois essais)}
+\label{fig:comparaison}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Scénario nominal : comparaison des variantes}
+\label{tab:comparaison}
+\renewcommand{\arraystretch}{1.25}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{l c c c c c c}
+\toprule
+Variante & Durée totale & Durée moy. & Cessions & Dégage- & Arrêts & Distance \\
+ & (s) & tâche (s) & & ments & lidar & mini (m) \\
+\midrule
+E1 plus proche (moy. de 4) & 266,3 & 176,9 & 1,5 & 0,25 & 0,25 & 1,28 à 1,47 \\
+E2 FIFO & 282,0 & 171,3 & 5 & 0 & 0 & 0,99 \\
+\textbf{E3 sans coordination (moy. de 3)} & \textbf{273,4} & \textbf{177,8} & \textbf{0} & \textbf{0} & \textbf{2,7} & \textbf{0,81 à 0,94} \\
+E4 latence 0,5 s & 260,0 & 166,1 & 3 & 1 & 3 & 1,21 \\
+E4 latence 2 s & 250,8 & 170,4 & 2 & 0 & 0 & 1,42 \\
+E4 latence 2 s, accostage corrigé & 255,0 & 169,5 & 1 & 0 & 1 & 1,27 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Sans coordination (E3)}
+
+Dans l'essai E3, la règle de priorité et le dégagement sont désactivés : chaque robot ne compte que sur Nav2 pour éviter les autres, puis sur son arrêt de sécurité. Cet essai a été joué trois fois.
+\begin{itemize}
+  \item \textbf{Les robots se frôlent, à chaque fois.} Au départ, r2 et r3 quittent leurs parkings en même temps et se rapprochent à \textbf{0,94, 0,91 puis 0,81~m} selon l'essai, sous la distance de contact de deux robots à vide alignés (0,95~m). Avec coordination, r2 aurait cédé le passage dès 1,8~m. L'arrêt de sécurité se déclenche 2 à 3 fois par essai, contre 0 ou 1 avec coordination.
+  \item \textbf{La durée totale n'est pas significativement différente.} Le premier essai sans coordination avait duré 303,4~s, soit 14~\% de plus que la moyenne avec coordination ; les deux répétitions ont duré 243,6 et 273,2~s. La moyenne des trois (273,4~s) n'est que 3~\% au-dessus de celle des six essais nominaux avec coordination (265,3~s), un écart plus petit que la variation d'un essai à l'autre. Le gain de temps que nous avions d'abord attribué à la coordination n'est donc pas établi.
+\end{itemize}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{E3_sans_coord_distance_min.png}
+\caption{Sans coordination (E3) : distance minimale entre deux robots}
+\label{fig:dmin_e3}
+\end{figure}
+
+Nav2 évite donc bien les collisions franches, mais pas les rapprochements dangereux : il considère l'autre robot comme un obstacle qu'il faut contourner, sans savoir lequel des deux doit passer en premier. La règle de priorité apporte cette décision. Son apport est un apport de \textbf{sécurité}, reproductible sur les trois essais, sans coût en temps mesurable.
+
+\subsection{Stratégie d'affectation (E2)}
+
+Avec la stratégie FIFO, les tâches sont affectées dans l'ordre des noms des robots (T1 à r1, T2 à r2, T3 à r3), sans comparer les temps d'arrivée. r1, dont le parking est le plus à l'est, va alors chercher la palette du stock K1, à l'ouest, et croise davantage les autres robots : 5 cessions de passage au lieu de 1 ou 2, une distance minimale de 0,99~m au départ et une durée totale de 282,0~s, soit 6~\% de plus que la moyenne de la stratégie « plus proche ». L'écart reste faible et ne repose que sur un essai ; il va dans le sens attendu.
+
+\subsection{Retard réseau (E4)}
+
+Dans ces essais, seuls les messages du coordinateur vers les robots (missions et ordres de cession) sont retardés, de 0,5~s ou 2~s. La durée totale reste dans la plage des répétitions du nominal (260,0~s et 250,8~s) : le retard ne ralentit pas la flotte de façon mesurable.
+
+Deux effets apparaissent néanmoins. Avec 0,5~s de retard, vers $t = 190$--210~s, r1, qui rentre à vide, doit céder deux fois de suite à des robots chargés ; les robots se rapprochent à 1,21~m, l'arrêt de sécurité se déclenche 3 fois et un dégagement est nécessaire. Un seul essai ne permet pas de dire si le retard en est la cause. Avec 2~s de retard, une palette a été posée en P3 à \textbf{10~cm} du centre du poste (12,8~cm mesurés dans Gazebo), au lieu d'un centimètre environ d'habitude. L'analyse des positions a montré que le retard n'y était pour rien : le robot était bien centré latéralement, mais il a dépassé le centre du support de 13~cm. À cet instant, r1 traversait l'allée à 1,7~m devant lui ; ses points sont entrés dans la zone où l'agent cherche les murets, et l'agent a cru le support plus long qu'il n'est. Ce défaut pouvait donc se produire dans n'importe quel essai. Nous l'avons corrigé : une mesure des murets qui éloigne le milieu du support de plus de 10~cm par rapport à la prévision de l'odométrie est rejetée, et le robot termine à l'odométrie (chapitre~\ref{chap:coordination}). Rejoué avec cette correction, l'essai à 2~s de retard livre les cinq palettes en 255,0~s, avec un accostage à \textbf{1,1~cm au plus} et des palettes à 0,7~cm au plus du centre de leur poste. Un essai nominal de non-régression (E14, 264,0~s) donne les mêmes affectations.
+
+% ---------------------------------------------------------------------
+\section{Situations dégradées (E5, E6, E7)}
+% ---------------------------------------------------------------------
+
+\subsection{Tâche urgente (E5)}
+
+Trois tâches normales sont données ensemble ; les trois robots partent. Quinze secondes plus tard ($t = 15$~s), une tâche urgente arrive : emporter la palette de P3 vers le quai Q1.
+\begin{itemize}
+  \item aucun robot n'est libre ; le coordinateur cherche un robot qui n'a pas encore levé sa palette ;
+  \item r1, en route vers K3 pour la tâche normale T3, est \textbf{préempté} : T3 retourne en file, et r1 reçoit aussitôt la tâche urgente T4 ;
+  \item r1 lève la palette de P3 à $t = 53$~s et la pose en Q1 à $t = 148$~s, soit 132~s après l'ordre ;
+  \item T3 est confiée à r3 dès qu'il se libère ($t = 121$~s).
+\end{itemize}
+Les quatre tâches sont terminées, sans arrêt de sécurité. La durée totale (428,6~s) est allongée par un incident instructif : r3, chargé et en route vers le quai Q2, s'arrête juste avant la zone où marche le piéton ($y = -7$ à $-9{,}5$~m, le piéton passant en $y = -10$~m). Avec son emprise de $1{,}2 \times 1{,}2$~m, Nav2 hésite, abandonne son but trois fois et le robot se déclare bloqué pendant environ 160~s, avant de trouver un passage. Le piéton est l'explication la plus probable, mais nous ne l'avons pas démontrée. Le robot ne s'est jamais approché dangereusement de qui que ce soit ; ce temps perdu montre toutefois que le réglage de Nav2 pour un robot chargé reste à améliorer.
+
+\subsection{Panne d'un robot (E6)}
+
+Dans ce scénario, r3 commence avec une batterie de 22~\%, sous le seuil de recharge : dès le départ, il part à la borne S1 et ne peut pas recevoir de tâche. Deux tâches sont données : T1 (K1 $\to$ P1) à r2 et T2 (K2 $\to$ P2) à r1. À $t = 20$~s, r2 tombe en panne près du stock K1, avant d'avoir levé sa palette.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{E6_panne_gantt.png}
+\caption{Panne (E6) : activité des robots}
+\label{fig:gantt_e6}
+\end{figure}
+
+La figure~\ref{fig:gantt_e6} montre la suite des événements :
+\begin{enumerate}
+  \item T1 est aussitôt remise en file, puisque sa palette n'a pas été levée ;
+  \item aucun robot n'est disponible : r1 est occupé et r3 est en charge. T1 attend ;
+  \item dès que r1 a posé sa palette en P2 ($t = 117$~s), il reçoit T1. Mais le robot en panne est arrêté exactement sur le point d'approche de K1 : r1 le voit dans ses cartes de coût et ne peut pas accoster. Il attend sans s'en approcher dangereusement ;
+  \item à $t = 200$~s, l'opérateur évacue r2 ; r1 accoste aussitôt, lève la palette de K1 ($t = 230$~s) et la livre en P1 ;
+  \item la tâche T3, arrivée pendant la panne, est servie par r1 dès qu'il se libère. r3 termine sa charge à 90~\% et rentre à son parking.
+\end{enumerate}
+Les trois tâches sont terminées, sans arrêt de sécurité ni collision. La panne d'un robot ralentit la flotte, parce qu'un seul robot reste disponible et que le robot en panne bloque l'accès à un poste jusqu'à son évacuation, mais elle ne la met pas en danger.
+
+\subsection{Ordres impossibles (E7)}
+
+Cinq ordres sont envoyés à une seconde d'intervalle. Quatre sont impossibles et sont refusés dès l'admission (tableau~\ref{tab:refus}). Aucun n'atteint un robot. L'ordre valide est exécuté normalement.
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Ordres impossibles et raisons du refus}
+\label{tab:refus}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{c l Y}
+\toprule
+\textbf{Tâche} & \textbf{Ordre} & \textbf{Résultat} \\
+\midrule
+T1 & P1 $\to$ Q1 & \textcolor{rougeko}{refusé} : pas de palette au poste P1 \\
+T2 & K1 $\to$ K2 & \textcolor{rougeko}{refusé} : poste K2 occupé \\
+T3 & K9 $\to$ Q1 & \textcolor{rougeko}{refusé} : poste source inconnu K9 \\
+T4 & K1 $\to$ Q1 & \textcolor{vertok}{accepté} : affecté à r3, palette posée en 165,0 s \\
+T5 & K1 $\to$ Q2 & \textcolor{rougeko}{refusé} : palette de K1 déjà demandée par T4 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+L'ordre K9 représente typiquement l'erreur d'un LLM qui inventerait un poste. Il est arrêté avant toute exécution, et le motif est clair pour l'opérateur.
+
+% ---------------------------------------------------------------------
+\section{Endurance (E9)}
+% ---------------------------------------------------------------------
+
+Sept tâches sont données presque en même temps, avec des dépendances en chaîne : trois tâches attendent qu'une palette soit livrée, et trois attendent qu'un poste d'arrivée soit vidé. Les robots enchaînent ainsi jusqu'à trois tâches chacun.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{E9_endurance_gantt.png}
+\caption{Endurance (E9) : activité des robots}
+\label{fig:gantt_e9}
+\end{figure}
+
+Les sept tâches sont terminées en \textbf{441,0~s} (613,6~s avec la première version), sans interblocage durable. C'est l'essai le plus chargé en croisements : vers $t = 180$--230~s, les trois robots manœuvrent en même temps au centre de la cellule, autour de K3 et P3. L'arrêt de sécurité se déclenche 7 fois et un dégagement est nécessaire. La distance minimale est de 1,16~m, au-dessus du contact. Le temps moyen avant affectation est plus long (90,6~s) : c'est normal, car beaucoup de tâches attendent qu'une palette arrive ou qu'un poste se libère.
+
+% ---------------------------------------------------------------------
+\section{Partage des bornes de charge (E10)}
+% ---------------------------------------------------------------------
+
+Les trois robots commencent avec une batterie basse (37, 29 et 28~\%) et reçoivent chacun une tâche. Le scénario se termine quand les tâches sont faites \emph{et} que toutes les recharges sont finies. Les figures~\ref{fig:gantt_e10} et~\ref{fig:batt_e10} montrent son déroulement.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{E10_recharge_gantt.png}
+\caption{Recharge (E10) : activité des robots (vert clair : en charge sur une borne)}
+\label{fig:gantt_e10}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.8\linewidth]{E10_recharge_batterie.png}
+\caption{Recharge (E10) : état de charge des batteries, seuils de 25 et 90~\%}
+\label{fig:batt_e10}
+\end{figure}
+
+\begin{enumerate}
+  \item r2 et r3 passent sous 25~\% pendant leur tâche, mais la terminent : à $t = 109$~s, chacun a posé sa palette et part vers une borne (S1 et S2) ;
+  \item r1, qui avait la tâche la plus longue (vers le quai Q1), finit à 26~\% et rentre à son parking. Sa batterie baisse lentement à l'arrêt ; à $t = 313$~s, elle passe sous 25~\%. Les deux bornes sont occupées : r1 \textbf{attend son tour au parking} ;
+  \item à $t = 432$~s, r2 atteint 90~\%, libère S1 et rentre à son parking ; la borne est aussitôt attribuée à r1, qui a attendu 119~s ;
+  \item r1 atteint 90~\% à $t = 762$~s : les trois robots ont été rechargés, un seul a attendu.
+\end{enumerate}
+
+Les deux bornes suffisent donc à trois robots, au prix d'une attente quand les trois ont besoin de se recharger en même temps, ce qui est le pire cas. On remarque que les robots arrivent aux bornes vers 21--22~\% : le seuil de 25~\% est vérifié à la fin de la tâche, et le trajet jusqu'à la borne, dans le hall sud-ouest, coûte encore 3 à 4~\%. Cette marge doit être prise en compte dans le choix du seuil et de l'emplacement des bornes.
+
+% ---------------------------------------------------------------------
+\section{Robot bloqué (E11, E12)}
+% ---------------------------------------------------------------------
+
+Ces deux essais utilisent deux tâches normales : T1 (K1 $\to$ P1), affectée à r3, et T2 (K2 $\to$ P2), affectée à r2.
+
+\subsection{Robot qui ne répond plus (E11)}
+
+Vingt secondes après les ordres, r2, en route vers K2, s'arrête et cesse de publier son état, comme si son programme avait planté ou sa liaison Wi-Fi était coupée. Il redevient normal 70~s plus tard. La figure~\ref{fig:dash_silence} montre le tableau de bord au moment de la détection.
+\begin{enumerate}
+  \item à $t = 30$~s, après 5~s sans nouvelles, le coordinateur déclare r2 en panne (« ne répond plus depuis 5~s ») ; la palette n'ayant pas été levée, T2 est aussitôt remise en file et confiée à r1 ;
+  \item r1 doit ensuite croiser r3, qui vient de lever la palette de K1 : il lui cède le passage ($t = 49{,}7$~s), puis s'écarte par un dégagement et le contourne. Au plus près, à $t = 74{,}3$~s, les deux robots sont à \textbf{1,07~m}, et l'arrêt de sécurité de r3 se déclenche ;
+  \item à $t = 94{,}4$~s, r2 répond de nouveau. Sa tâche ayant été réaffectée, il rentre à son parking et redevient disponible ;
+  \item les deux palettes sont posées ; la durée totale est de 162,2~s.
+\end{enumerate}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{dash_silence.png}
+\caption{Robot qui ne répond plus (E11), $t = 34$~s : r2 est marqué en panne, T2 est passée à r1, et l'alerte s'affiche dans la zone Dispatch}
+\label{fig:dash_silence}
+\end{figure}
+
+Après celle de l'essai FIFO (0,99~m), la distance de 1,07~m est la plus faible des essais avec coordination. Elle est juste sous la distance de contact de deux robots alignés (1,08~m pour un robot chargé), mais les robots n'étaient pas alignés : r3, arrêté par son scanner, était tourné vers $+y$, et r1 passait en travers devant lui. Dans cette position, l'avant de la palette de r3 et le flanc de r1 ne se touchent qu'à $0{,}6 + 0{,}325 \approx 0{,}93$~m. Ce rapprochement ne vient pas de la détection du silence, mais de la fin de cession au bout de 15~s, qui laisse Nav2 contourner l'autre robot (chapitre~\ref{chap:coordination}) : c'est la limite déjà relevée sur la règle de priorité.
+
+\subsection{Robot coincé (E12)}
+
+Deux secondes après les ordres, une caisse de $1{,}2 \times 1{,}2$~m est posée sur le point d'approche du stock K1. r3, qui va chercher la palette de K1, ne peut plus atteindre son but : Nav2 cherche un chemin et le robot tourne autour de la caisse (figure~\ref{fig:gazebo_coincement}).
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.8\linewidth]{gazebo_coincement.jpg}
+\caption{Robot coincé (E12) : la caisse rouge occupe le point d'approche de K1}
+\label{fig:gazebo_coincement}
+\end{figure}
+
+\begin{enumerate}
+  \item à $t = 47{,}3$~s, r3 n'a pas gagné 0,5~m vers son but depuis 30~s : le coordinateur le déclare coincé et lui donne une première aide (dégagement vers l'espace libre, cartes de coût effacées, but renvoyé) ;
+  \item à $t = 77{,}3$~s, toujours sans progrès, il reçoit la seconde aide ;
+  \item à $t = 107{,}3$~s, 60~s après la première aide, c'est l'\textbf{escalade} : r3 étant à vide, T1 est réaffectée à r1 et r3 renvoyé à son parking, qu'il atteint à $t = 123{,}8$~s. Dans le scénario, l'opérateur retire alors la caisse ;
+  \item pendant ce temps, r2 a fait T2 normalement. r1 lève la palette de K1 à $t = 146{,}8$~s et la pose en P1 à $t = 207{,}4$~s.
+\end{enumerate}
+
+Les deux tâches sont terminées en 203,2~s, sans arrêt de sécurité, avec une distance minimale de 1,66~m. La figure~\ref{fig:dash_coincement} montre les trois alertes successives dans le tableau de bord.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{dash_coincement.png}
+\caption{Robot coincé (E12), $t = 110$~s : deux aides puis l'escalade ; T1 est passée à r1 et r3 rentre à son parking}
+\label{fig:dash_coincement}
+\end{figure}
+
+Cet essai a aussi servi à régler la détection. Dans une première version, chaque petit rapprochement de r3, qui oscillait autour de la caisse, remettait les aides à zéro, et l'escalade n'arrivait qu'à $t = 260$~s. Le suivi des aides par but, décrit au chapitre~\ref{chap:coordination}, a ramené ce délai au réglage prévu (60~s après la première aide).
+
+% ---------------------------------------------------------------------
+\section{Coordinateur LLM}
+\label{sec:eval_llm}
+% ---------------------------------------------------------------------
+
+\subsection{Protocole}
+
+Le coordinateur LLM a été évalué sur \textbf{31 phrases} écrites à la main, en sept catégories : transports simples (6), urgences, y compris implicites comme « vite » ou « ce n'est pas pressé » (4), plusieurs ordres dans une phrase (4), robot imposé ou contrainte sur le robot (5), demandes ambiguës ou impossibles (7), questions (3) et évacuations (2). Pour chaque phrase, nous avons écrit le résultat attendu : les ordres, ou un refus sans ordre.
+
+L'évaluation se fait sans Gazebo, pour pouvoir rejouer exactement les mêmes situations. Elle utilise le vrai circuit de décision (consigne, appel à Gemini, corrections) et le vrai nœud coordinateur pour le contrôle à blanc. L'état de départ est fixe (robots aux parkings, palettes initiales) ; il est modifié selon le cas pour créer la difficulté voulue : robot en panne, robot en recharge, tâche déjà en cours. Une décision est jugée correcte si les ordres finaux, après corrections éventuelles, sont ceux attendus. Pour les transports où le LLM choisit librement le robot, nous mesurons aussi l'écart entre le robot choisi et le robot libre le plus proche.
+
+\subsection{Résultats}
+
+Les deux modèles ont été évalués sur le même jeu, l'un juste après l'autre (tableau~\ref{tab:eval_llm}, figures~\ref{fig:llm_taux} et~\ref{fig:llm_durees}).
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Évaluation du coordinateur LLM sur 31 phrases}
+\label{tab:eval_llm}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{Y c c}
+\toprule
+\textbf{Indicateur} & \textbf{gemini-3.1-flash-lite} & \textbf{gemini-3.5-flash-lite} \\
+ & \textbf{(principal)} & \textbf{(secours)} \\
+\midrule
+Décisions correctes & 30/31 & \textbf{31/31} \\
+Décisions corrigées grâce au vérificateur & 2 & 2 \\
+Durée de décision moyenne / médiane & \textbf{1,9 / 1,2~s} & 4,2 / 4,3~s \\
+Durée de décision maximale & 10,1~s & 8,4~s \\
+Décisions en moins de 5~s & \textbf{29/31} & 20/31 \\
+Robot choisi = robot libre le plus proche & 11/13 & 11/14 \\
+Robot choisi à moins de 0,4~m du plus proche & 13/13 & 14/14 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.9\linewidth]{llm_taux_par_categorie.png}
+\caption{Coordinateur LLM : taux de décisions correctes par catégorie}
+\label{fig:llm_taux}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.9\linewidth]{llm_durees_decision.png}
+\caption{Coordinateur LLM : répartition des durées de décision (objectif indicatif : 5~s)}
+\label{fig:llm_durees}
+\end{figure}
+
+\paragraph{Justesse.} gemini-3.5-flash-lite donne les 31 décisions attendues. gemini-3.1-flash-lite en donne 30 : la phrase manquée (deux ordres en une phrase) n'a reçu \emph{aucune} réponse dans le délai de 10~s utilisé pendant l'évaluation, le service n'ayant pas répondu ; rejouée trois fois, elle a été correcte les trois fois. Dans les deux cas, toutes les demandes ambiguës ou impossibles ont été refusées avec une explication, et aucune décision n'a produit un ordre faux. Avec chaque modèle, deux décisions n'ont été correctes que grâce au vérificateur. Les deux modèles ont proposé un poste d'arrivée occupé ; gemini-3.5-flash-lite a aussi proposé une palette déjà demandée par une autre tâche, et gemini-3.1-flash-lite un robot imposé par l'opérateur mais toujours en panne. Informé du refus, le LLM a retiré l'ordre ou changé de robot, et l'a expliqué. Une nuance pour gemini-3.5-flash-lite : quand l'opérateur impose un robot en panne (« r2 est réparé, utilise r2 »), il refuse en expliquant au lieu de proposer un autre robot ; c'est admis par le cas, mais ce n'est pas le meilleur plan.
+
+\paragraph{Choix du robot.} Le robot choisi est le libre le plus proche dans 11 cas sur 13 ou 14, et toujours à moins de 0,4~m du plus proche : les trois parkings ne sont qu'à 2~m l'un de l'autre, les écarts restants sont donc sans conséquence. Dans une première passe, les distances étaient arrondies au mètre dans la consigne : les décisions étaient aussi toutes correctes, mais le robot le plus proche n'était choisi que 5 fois sur 14, à cause des égalités créées par l'arrondi. Nous donnons depuis les distances au décimètre.
+
+\paragraph{Rapidité.} Nous nous étions fixé un objectif indicatif de 5~s par décision : l'opérateur attend la réponse avant de confirmer, et le LLM n'intervient jamais dans le trafic, donc un dépassement ne gêne que le confort, pas la sécurité ni le fonctionnement de la flotte. gemini-3.1-flash-lite le tient 29 fois sur 31, avec une médiane de 1,2~s ; gemini-3.5-flash-lite seulement 20 fois sur 31. Les décisions les plus longues sont celles qui demandent une ou deux corrections (un appel de plus chacune), ou qui tombent sur un service gratuit momentanément lent. C'est ce qui nous a fait choisir gemini-3.1-flash-lite comme modèle principal et, depuis l'évaluation, passer au modèle suivant après 7~s au lieu d'attendre 10~s.
+
+\subsection{Essais avec Gazebo}
+
+Le circuit complet a aussi été joué avec la simulation et le tableau de bord. Ces essais ne donnent pas de statistiques, mais montrent que les ordres du LLM sont exécutés comme les autres (tableau~\ref{tab:llm_gazebo}). Dans un premier essai, deux ordres donnés en langage courant ont été confirmés puis exécutés en 159~s, avec des palettes posées à moins d'un centimètre du centre de leur poste.
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Demandes en langage courant pendant une simulation}
+\label{tab:llm_gazebo}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{6.2cm} Y}
+\toprule
+\textbf{Demande ou situation} & \textbf{Résultat} \\
+\midrule
+« apporte la palette du stock 1 au poste de travail 1, et envoie celle du poste 3 au quai 2 en urgence » & 2 ordres : K1 $\to$ P1 par r3 et P3 $\to$ Q2 urgent par r1, chacun le robot le plus proche ; 3,6~s ; confirmés puis terminés \\
+r2 mis en panne & alerte « Panne de r2 » dans le chat \\
+« r2, amène la palette du stock 2 au poste de travail 2 » & refus du LLM lui-même : r2 est en panne dans l'état transmis ; 1,3~s \\
+« r2 est réparé, utilise r2 pour\ldots » & plan avec r2, refusé par le vérificateur, corrigé par le LLM avec r3 ; 6,3~s, 2 appels \\
+plan précédent confirmé après qu'une autre demande a réservé le poste P2 & refusé à la réception (« poste P2 déjà réservé ») : le recontrôle rattrape un plan devenu périmé \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ---------------------------------------------------------------------
+\section{Non-régression (E13)}
+\label{sec:regression}
+% ---------------------------------------------------------------------
+
+Après l'ajout du coordinateur LLM, de la détection du silence et du coincement, le scénario nominal a été rejoué avec le code final. Les cinq palettes sont livrées en \textbf{262,8~s}, dans la plage des quatre essais nominaux précédents (256 à 283~s), avec \textbf{les mêmes affectations}. La distance minimale est de \textbf{1,32~m}, au départ des parkings (1,28 à 1,47~m auparavant), avec une seule cession de passage, aucun dégagement et aucun arrêt de sécurité. L'accostage reste au centimètre (0,5~cm en moyenne, 1,0~cm au plus), et aucune aide de coincement n'a été donnée à tort. Les résultats de E1 à E10 restent donc valables pour la version finale.
+
+% ---------------------------------------------------------------------
+\section{Synthèse et limites}
+% ---------------------------------------------------------------------
+
+\subsection{Synthèse}
+
+Le tableau~\ref{tab:synthese} rassemble les résultats de tous les essais.
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Synthèse des essais}
+\label{tab:synthese}
+\renewcommand{\arraystretch}{1.2}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{l c c c c c c}
+\toprule
+Essai & Tâches & Durée & Cessions / & Arrêts & Distance & Accostage \\
+ & terminées & totale (s) & dégag. & lidar & mini (m) & moy./max (cm) \\
+\midrule
+E1 nominal & 5/5 & 256,2 & 1 / 0 & 0 & 1,47 & 0,3 / 0,5 \\
+E1 répétition 2 & 5/5 & 263,8 & 1 / 0 & 0 & 1,36 & 0,4 / 0,6 \\
+E1 répétition 3 & 5/5 & 283,0 & 2 / 1 & 0 & 1,28 & 0,4 / 0,8 \\
+E2 FIFO & 5/5 & 282,0 & 5 / 0 & 0 & 0,99 & 0,5 / 1,3 \\
+E3 sans coordination & 5/5 & 303,4 & -- & 2 & 0,94 & 0,6 / 1,2 \\
+E3 répétition 2 & 5/5 & 243,6 & -- & 3 & 0,91 & 0,5 / 1,1 \\
+E3 répétition 3 & 5/5 & 273,2 & -- & 3 & 0,81 & 1,1 / 6,1 \\
+E4 latence 0,5 s & 5/5 & 260,0 & 3 / 1 & 3 & 1,21 & 0,7 / 1,5 \\
+E4 latence 2 s & 5/5 & 250,8 & 2 / 0 & 0 & 1,42 & 1,5 / 10,1 \\
+E4 2 s, accostage corrigé & 5/5 & 255,0 & 1 / 0 & 1 & 1,27 & 0,5 / 1,1 \\
+E5 urgence & 4/4 & 428,6 & 1 / 0 & 0 & 1,38 & 0,5 / 1,2 \\
+E6 panne & 3/3 & 435,6 & 3 / 0 & 0 & 1,12 & 0,7 / 1,3 \\
+E7 refus & 1/1 (+4 refus) & 168,0 & 0 / 0 & 0 & 2,00 & 0,6 / 0,6 \\
+E8 (nominal) & 5/5 & 262,2 & 2 / 0 & 1 & 1,32 & 0,5 / 0,9 \\
+E9 endurance & 7/7 & 441,0 & 2 / 1 & 7 & 1,16 & 0,6 / 1,9 \\
+E10 recharge & 3/3 & 164,0 & 2 / 0 & 0 & 1,41 & 0,6 / 0,9 \\
+E11 silence & 2/2 & 162,2 & 2 / 1 & 2 & 1,07 & 0,8 / 0,9 \\
+E12 coincement & 2/2 & 203,2 & 1 / 0 & 0 & 1,66 & 0,8 / 1,3 \\
+E13 nominal, code final & 5/5 & 262,8 & 1 / 0 & 0 & 1,32 & 0,5 / 1,0 \\
+E14 nominal, accostage corrigé & 5/5 & 264,0 & 2 / 0 & 0 & 1,48 & 0,7 / 3,3 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Toutes les tâches valides ont été réalisées, dans les vingt essais. Les palettes finissent toujours sur le bon poste, le plus souvent à 2~cm au plus de son centre ; deux accostages ont été décalés latéralement de 3,3 et 6,1~cm (E14 et troisième répétition de E3), sans autre robot à proximité ; le dépassement de 12,8~cm de E4 a été expliqué et corrigé. L'erreur de localisation d'AMCL est de 6 à 10~cm en moyenne selon les essais. Sur le scénario nominal, au départ des parkings, les robots restent à 1,28--1,47~m les uns des autres avec la règle de priorité (quatre essais), contre 0,81 à 0,94~m sans elle (trois essais E3), sans différence de durée significative. Le plus petit écart mesuré avec coordination, 0,99~m, vient de la stratégie FIFO (E2), qui fait se croiser davantage les robots au départ ; vient ensuite 1,07~m (E11), lors d'un contournement à la fin d'une cession. Le coordinateur LLM donne la décision attendue pour 30 ou 31 phrases sur 31 selon le modèle, en 1,9~s en moyenne avec le modèle principal.
+
+\subsection{Limites}
+
+Ces résultats doivent être lus avec les limites de la simulation et du projet :
+\begin{itemize}
+  \item \textbf{la règle de priorité ne garantit pas une distance minimale} : elle réduit les rapprochements, mais deux robots peuvent passer sous 1,8~m, en particulier en quittant des parkings voisins. Décaler les départs ou espacer les parkings réduirait ce risque ;
+  \item \textbf{la reproductibilité est moins bonne qu'avec le graphe de voies} : la durée du nominal varie de 10~\% d'un essai à l'autre ;
+  \item \textbf{Nav2 gère mal un robot chargé près du piéton} : 160~s perdues dans l'essai E5 ;
+  \item \textbf{l'accostage peut garder un léger décalage latéral} (jusqu'à 6~cm dans deux essais sur vingt), dont la cause n'est pas établie ;
+  \item \textbf{le modèle de batterie n'est pas calibré} et la recharge est accélérée ;
+  \item \textbf{la flotte est petite} : le comportement avec six robots ou plus n'a pas été testé ;
+  \item \textbf{le coordinateur est central} : s'il s'arrête, les robots finissent leur étape en cours mais ne reçoivent plus de mission ni d'ordre de cession ;
+  \item \textbf{l'absence d'interblocage est constatée et non démontrée} ; le dégagement règle les cas observés ;
+  \item \textbf{le coordinateur LLM dépend d'un service en ligne gratuit} : son temps de réponse varie, une phrase est restée sans réponse, et il ne fonctionne pas sans Internet tant que le secours local (Ollama) n'est pas installé. Les 31 phrases ont été écrites par nous et ne couvrent pas toutes les façons de parler d'un opérateur ;
+  \item \textbf{les essais E11 et E12 n'ont été joués qu'une fois chacun} ;
+  \item \textbf{certaines comparaisons reposent sur un seul essai} (stratégies, latence) : les petits écarts observés ne sont pas significatifs. Les répétitions de E3 l'ont montré : le gain de temps de 14~\% observé au premier essai sans coordination ne s'est pas confirmé ;
+\end{itemize}
+
+% ---------------------------------------------------------------------
+\section{Conclusion}
+% ---------------------------------------------------------------------
+
+Les essais montrent que la flotte de trois LMR, localisés par AMCL sur une carte construite par SLAM et pilotés par Nav2, réalise correctement tous ses transports. Les palettes sont posées au centimètre près, grâce à l'accostage recalé sur les supports, alors que la localisation n'est précise qu'à une dizaine de centimètres. Par rapport à la première version à graphe de voies, les transports sont environ 40~\% plus rapides. La règle de priorité du coordinateur rend la flotte nettement plus sûre que des robots qui s'évitent seuls, sans la ralentir. Le système gère les tâches urgentes, les pannes, les robots qui ne répondent plus ou restent coincés, les ordres impossibles, un retard réseau et le partage de deux bornes de charge entre trois robots. Le coordinateur LLM transforme correctement les demandes en langage courant (30/31 et 31/31 selon le modèle), le plus souvent en moins de 5~s, et ses erreurs sont arrêtées par le vérificateur avant d'atteindre un robot. En revanche, la distance de sécurité n'est plus une garantie absolue, et le passage d'un robot chargé près d'un piéton reste à améliorer. Les essais ont aussi permis de trouver et de corriger un défaut d'accostage, provoqué par un robot passant devant le support.

@@ -1,0 +1,52 @@
+% =====================================================================
+%  INTRODUCTION GÉNÉRALE — version courte, identique à la complète (plan du modèle ENISo : contexte et motivation,
+%  problématique, objectifs, plan du rapport)
+% =====================================================================
+\chapter*{Introduction générale}
+\addcontentsline{toc}{chapter}{Introduction générale}
+\markboth{Introduction générale}{}
+
+\section*{Contexte du projet et motivation}
+
+Dans les ateliers de production, le transport des charges entre les postes de travail occupe encore une grande part du temps des opérateurs. Ces déplacements n'ajoutent aucune valeur au produit, exposent les opérateurs à la manutention de charges lourdes et ralentissent la production quand un poste attend sa palette. Avec l'industrie 4.0, les robots mobiles de manutention se répandent rapidement pour automatiser ces transports. Parmi eux, les robots mobiles latents (LMR) sont particulièrement adaptés à une cellule de production : plats, ils se glissent sous une palette, la soulèvent et l'emportent.
+
+Un robot seul reste cependant fragile : s'il tombe en panne, le transport s'arrête. Les industriels préfèrent donc des flottes de robots identiques, plus souples, qui se partagent le travail et se remplacent en cas de panne. La difficulté se déplace alors vers la \emph{coordination} : décider quel robot fait quelle tâche, et faire circuler plusieurs robots de plusieurs centaines de kilos dans le même espace, au milieu des opérateurs, sans qu'ils se heurtent ni se bloquent. En parallèle, les grands modèles de langage (LLM) permettent d'envisager une commande plus naturelle de ces flottes : l'opérateur dit ce qu'il veut en langage courant, au lieu de remplir des ordres dans un format fixe.
+
+Ce projet semestriel porte sur une flotte de trois LMR inspirés du Hikrobot MR-Q3-600D, chargés de transporter des palettes de 600~kg entre les postes d'une cellule de production. Tout le travail est réalisé en simulation, avec ROS~2 et le simulateur Gazebo, ce qui permet de tester sans risque des pannes et des blocages.
+
+Ce sujet nous a motivés parce qu'il réunit les trois volets de la formation en génie mécatronique : la mécanique, avec la conception d'un robot capable de soulever 600~kg ; l'informatique et la commande, avec la navigation, la coordination et la programmation sous ROS~2 ; et l'intelligence artificielle, avec l'usage encadré d'un LLM. C'est aussi un domaine en forte croissance, proche des métiers de la logistique industrielle et de la robotique mobile auxquels nous nous destinons.
+
+\section*{Problématique et objectifs du projet}
+
+\paragraph{Problématique.}
+Une flotte de robots identiques n'est utile que si un coordinateur répartit le travail et empêche les robots de se gêner. Ce coordinateur doit aussi accepter des ordres venant d'un LLM, qui peut se tromper : un ordre mal compris ne doit jamais atteindre un robot. La question centrale du projet est donc la suivante : \emph{comment organiser le travail de plusieurs robots lourds dans un espace partagé, sans collision ni blocage, tout en acceptant des ordres donnés en langage courant et traduits par un LLM qui peut se tromper ?}
+
+\paragraph{Objectifs principaux.}
+\begin{enumerate}
+  \item Concevoir un LMR inspiré du Hikrobot MR-Q3-600D, capable de soulever et de transporter une palette de 600~kg.
+  \item Construire une cellule de production simulée et y faire circuler trois robots, qui se repèrent et naviguent seuls.
+  \item Répartir automatiquement les tâches de transport entre les robots.
+  \item Éviter que les robots se heurtent ou se bloquent.
+  \item Réagir aux imprévus : tâche urgente, panne d'un robot, ordre impossible, retard réseau.
+\end{enumerate}
+
+\paragraph{Objectifs secondaires.}
+\begin{enumerate}[resume]
+  \item Permettre à l'opérateur de donner ses ordres en langage courant, grâce à un LLM dont chaque proposition est contrôlée puis confirmée.
+  \item Superviser la flotte depuis un tableau de bord web et mesurer automatiquement les performances (durées, distances entre robots, précision de pose des palettes).
+\end{enumerate}
+
+Le projet est mené par une équipe de quatre étudiants : la conception mécanique du robot d'une part, la simulation et la coordination de la flotte d'autre part, ont été menées en parallèle.
+
+\section*{Organisation du rapport}
+
+Ce rapport est organisé en sept chapitres, suivis d'une conclusion générale qui fait le bilan du travail et présente les perspectives :
+\begin{itemize}
+  \item le \textbf{chapitre~\ref{chap:contexte}} présente l'état de l'art sur les robots mobiles, la coordination de flottes et l'usage des LLM en robotique, puis les exigences du système de coordination ;
+  \item le \textbf{chapitre~\ref{chap:conception}} décrit la conception du robot LMR ;
+  \item le \textbf{chapitre~\ref{chap:chapitre3}} (à compléter) ;
+  \item le \textbf{chapitre~\ref{chap:simulation}} présente la cellule simulée, sa carte construite par SLAM, la navigation avec Nav2 et le modèle du robot ;
+  \item le \textbf{chapitre~\ref{chap:coordination}} détaille la coordination : contrôle des ordres, affectation des tâches, trafic et situations dégradées ;
+  \item le \textbf{chapitre~\ref{chap:llm}} présente le coordinateur LLM, qui transforme les demandes de l'opérateur en ordres, et le tableau de bord web ;
+  \item le \textbf{chapitre~\ref{chap:essais}} présente les essais réalisés et leurs résultats.
+\end{itemize}

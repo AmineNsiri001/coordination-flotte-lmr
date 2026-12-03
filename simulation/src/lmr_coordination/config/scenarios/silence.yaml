@@ -1,0 +1,13 @@
+# Robot qui ne répond plus (contrôleur planté ou liaison perdue), puis répond de nouveau.
+#  - T1 (K1 -> P1) et T2 (K2 -> P2) partent ; r2 (qui a T2) se tait à t = 20 s, en route vers
+#    sa palette : il s'arrête et ne publie plus son état ;
+#  - après 5 s sans nouvelles, le coordinateur le traite comme en panne : T2 (palette non
+#    levée) est remise en file et réaffectée ;
+#  - à t = 90 s r2 répond de nouveau : sa tâche ayant été réaffectée, il retourne au parking
+#    et redevient disponible.
+duree_max: 900
+evenements:
+  - {t: 0,  ordre: {type: transport, source: K1, destination: P1, priorite: normale}}
+  - {t: 0,  ordre: {type: transport, source: K2, destination: P2, priorite: normale}}
+  - {t: 20, silence: r2}
+  - {t: 90, reprise: r2}

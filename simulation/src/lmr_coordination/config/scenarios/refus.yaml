@@ -1,0 +1,9 @@
+# Ordres impossibles : le vérificateur les refuse avant toute exécution.
+duree_max: 300
+batteries: {r1: 90, r2: 80, r3: 70}
+evenements:
+  - {t: 0, ordre: {type: transport, source: P1, destination: Q1, priorite: normale}}   # pas de palette en P1
+  - {t: 1, ordre: {type: transport, source: K1, destination: K2, priorite: normale}}   # K2 occupé
+  - {t: 2, ordre: {type: transport, source: K9, destination: Q1, priorite: normale}}   # poste inconnu
+  - {t: 3, ordre: {type: transport, source: K1, destination: Q1, priorite: normale}}   # valide
+  - {t: 4, ordre: {type: transport, source: K1, destination: Q2, priorite: normale}}   # palette déjà demandée

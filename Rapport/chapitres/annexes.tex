@@ -1,0 +1,318 @@
+% =====================================================================
+%  ANNEXES
+% =====================================================================
+\appendix
+\chapter{Configuration complète de la cellule}
+\label{ann:cellule}
+
+Fichier \texttt{config/cellule.yaml}, source unique du monde Gazebo et des missions du coordinateur.
+
+\begin{lstlisting}
+# Cellule de production : points de la cellule partagés par la flotte de LMR (version Nav2).
+# Repère du monde Gazebo (entrepôt de Jasser) : sol du bâtiment à z = 0,10 m.
+# Allée centrale utilisable : x de -9,45 (étagères ouest) à +3,45 (étagères est),
+# piliers à x = -7,4 (y = 0, +-7,6, +-15).
+#
+# Les déplacements sont confiés à Nav2 (carte SLAM + AMCL) : il n'y a plus de voies
+# imposées. Les nœuds « voie » ne servent qu'à donner l'axe d'entrée de chaque poste :
+# le point d'approche est à 2 m du poste, sur la droite (nœud d'accès -> poste).
+# Les postes restent des impasses (« antennes ») : le LMR entre en marche avant sous
+# le support, lève ou pose la palette, puis ressort en marche arrière.
+
+cellule:
+  distance_securite: 1.8      # m, sous cette distance le moins prioritaire cède le passage
+  vitesse_vide: 0.8           # m/s (CDC EX-07 : <= 1,0 m/s)
+  vitesse_charge: 0.5         # m/s
+  vitesse_rotation: 0.6       # rad/s
+  hauteur_levage: 0.06        # m (CDC : course 60 mm)
+  seuil_recharge: 25          # % : sous ce seuil, le robot va à une borne après sa tâche en cours
+  seuil_reprise: 90           # % : il quitte la borne au-dessus
+
+# x, y en mètres. type : voie | poste | parking | borne
+noeuds:
+  # nœuds d'accès (donnent l'axe d'entrée des postes, parkings et bornes)
+  E3:  {x:  2.0, y:   0.0, type: voie}
+  E4:  {x:  2.0, y:   4.0, type: voie}
+  E5:  {x:  2.0, y:   8.0, type: voie}
+  H1:  {x:  0.5, y:  12.0, type: voie}
+  H2:  {x: -1.5, y:  12.0, type: voie}
+  H3:  {x: -3.5, y:  12.0, type: voie}
+  O1:  {x: -5.0, y:  10.0, type: voie}
+  O2:  {x: -5.0, y:   6.0, type: voie}
+  O3:  {x: -5.0, y:   2.0, type: voie}
+  B1:  {x: -3.0, y: -22.0, type: voie}
+  B2:  {x:  0.0, y: -22.0, type: voie}
+
+  # postes (centre du support de palette)
+  K1:  {x: -3.0, y:  10.0, type: poste}
+  K2:  {x: -3.0, y:   6.0, type: poste}
+  K3:  {x: -3.0, y:   2.0, type: poste}
+  P1:  {x:  0.0, y:   8.0, type: poste}
+  P2:  {x:  0.0, y:   4.0, type: poste}
+  P3:  {x:  0.0, y:   0.0, type: poste}
+  Q1:  {x: -3.0, y: -28.0, type: poste}
+  Q2:  {x:  0.0, y: -28.0, type: poste}
+
+  # parkings d'attente, sans charge (un par robot)
+  C1:  {x:  0.5, y:  15.0, type: parking}
+  C2:  {x: -1.5, y:  15.0, type: parking}
+  C3:  {x: -3.5, y:  15.0, type: parking}
+
+  # 2 bornes de charge pour 3 robots (hall sud-ouest, zone entièrement cartographiée)
+  A1:  {x: -6.0, y: -19.0, type: voie}     # point d'approche de S1
+  A2:  {x: -6.0, y: -21.5, type: voie}     # point d'approche de S2
+  S1:  {x: -8.0, y: -19.0, type: borne}
+  S2:  {x: -8.0, y: -21.5, type: borne}
+
+# Antennes [nœud d'accès, poste] : axe d'entrée (marche avant) et de sortie (marche arrière)
+antennes:
+  - [O1, K1]
+  - [O2, K2]
+  - [O3, K3]
+  - [E5, P1]
+  - [E4, P2]
+  - [E3, P3]
+  - [B1, Q1]
+  - [B2, Q2]
+  - [H1, C1]
+  - [H2, C2]
+  - [H3, C3]
+  - [A1, S1]
+  - [A2, S2]
+
+# Postes : rôle et palette présente au départ
+postes:
+  K1: {nom: "Stock 1",           role: stock,      palette: true}
+  K2: {nom: "Stock 2",           role: stock,      palette: true}
+  K3: {nom: "Stock 3",           role: stock,      palette: true}
+  P1: {nom: "Poste de travail 1", role: production, palette: false}
+  P2: {nom: "Poste de travail 2", role: production, palette: false}
+  P3: {nom: "Poste de travail 3", role: production, palette: true}
+  Q1: {nom: "Quai d'expédition 1", role: expedition, palette: false}
+  Q2: {nom: "Quai d'expédition 2", role: expedition, palette: false}
+
+robots:
+  r1: {parking: C1}
+  r2: {parking: C2}
+  r3: {parking: C3}
+\end{lstlisting}
+
+\chapter{Scénarios d'essai}
+\label{ann:scenarios}
+
+\section*{Scénario \texttt{nominal}}
+\begin{lstlisting}
+# Scénario nominal : 5 transports pour 3 robots, avec dépendances.
+#  - T1..T3 arrivent ensemble : les 3 robots partent en même temps et se croisent ;
+#  - T4 (K3 -> P3) attend que la palette de P3 soit partie (T3) ;
+#  - T5 (P1 -> Q2) attend que la palette de T1 soit arrivée au poste P1.
+duree_max: 1200
+batteries: {r1: 90, r2: 80, r3: 70}
+evenements:
+  - {t: 0,  ordre: {type: transport, source: K1, destination: P1, priorite: normale}}
+  - {t: 0,  ordre: {type: transport, source: K2, destination: P2, priorite: normale}}
+  - {t: 0,  ordre: {type: transport, source: P3, destination: Q1, priorite: normale}}
+  - {t: 5,  ordre: {type: transport, source: K3, destination: P3, priorite: normale}}
+  - {t: 10, ordre: {type: transport, source: P1, destination: Q2, priorite: normale}}
+\end{lstlisting}
+
+\section*{Scénario \texttt{urgence}}
+\begin{lstlisting}
+# Tâche urgente : les 3 robots sont occupés par des tâches normales quand l'ordre urgent
+# arrive. Le coordinateur reprend un robot qui n'a pas encore levé sa palette
+# (préemption) ; la tâche normale retourne en file et sera faite ensuite.
+duree_max: 1200
+batteries: {r1: 90, r2: 85, r3: 80}
+evenements:
+  - {t: 0,  ordre: {type: transport, source: K1, destination: P1, priorite: normale}}
+  - {t: 0,  ordre: {type: transport, source: K2, destination: P2, priorite: normale}}
+  - {t: 0,  ordre: {type: transport, source: K3, destination: Q2, priorite: normale}}
+  - {t: 15, ordre: {type: transport, source: P3, destination: Q1, priorite: urgente}}
+\end{lstlisting}
+
+\section*{Scénario \texttt{panne}}
+\begin{lstlisting}
+# Panne d'un robot en cours de mission.
+#  - r3 a une batterie basse (22 %, sous le seuil de 25 %) : il part à une borne et ne
+#    reçoit pas de tâche avant d'avoir atteint 90 % ;
+#  - T1 (K1 -> P1) et T2 (K2 -> P2) partent ; r2 tombe en panne à t = 20 s, en route
+#    vers sa palette : sa tâche (palette non levée) est remise en file puis réaffectée ;
+#  - le robot en panne reste un obstacle : Nav2 le contourne (costmaps) ;
+#  - à t = 200 s l'opérateur évacue le robot en panne ;
+#  - T3 arrive pendant la panne et est servie quand un robot se libère.
+duree_max: 1200
+batteries: {r1: 90, r2: 85, r3: 22}
+evenements:
+  - {t: 0,   ordre: {type: transport, source: K1, destination: P1, priorite: normale}}
+  - {t: 0,   ordre: {type: transport, source: K2, destination: P2, priorite: normale}}
+  - {t: 20,  panne: r2}
+  - {t: 70,  ordre: {type: transport, source: P3, destination: Q1, priorite: normale}}
+  - {t: 200, ordre: {type: evacuer, robot: r2}}
+\end{lstlisting}
+
+\section*{Scénario \texttt{refus}}
+\begin{lstlisting}
+# Ordres impossibles : le vérificateur les refuse avant toute exécution.
+duree_max: 300
+batteries: {r1: 90, r2: 80, r3: 70}
+evenements:
+  - {t: 0, ordre: {type: transport, source: P1, destination: Q1, priorite: normale}}   # pas de palette en P1
+  - {t: 1, ordre: {type: transport, source: K1, destination: K2, priorite: normale}}   # K2 occupé
+  - {t: 2, ordre: {type: transport, source: K9, destination: Q1, priorite: normale}}   # poste inconnu
+  - {t: 3, ordre: {type: transport, source: K1, destination: Q1, priorite: normale}}   # valide
+  - {t: 4, ordre: {type: transport, source: K1, destination: Q2, priorite: normale}}   # palette déjà demandée
+\end{lstlisting}
+
+\section*{Scénario \texttt{endurance}}
+\begin{lstlisting}
+# Endurance : 7 tâches enchaînées données d'un coup, avec dépendances entre elles.
+#  - T5 attend la palette apportée en P1 par T1, T6 celle apportée en P2 par T2,
+#    T7 celle apportée en Q1 par T3 ;
+#  - T4 et T6, T7 attendent que leur poste de destination soit d'abord vidé.
+# Vérifie qu'il n'y a ni blocage ni interblocage sur une longue durée.
+duree_max: 2400
+batteries: {r1: 95, r2: 95, r3: 95}
+evenements:
+  - {t: 0, ordre: {type: transport, source: K1, destination: P1, priorite: normale}}
+  - {t: 0, ordre: {type: transport, source: K2, destination: P2, priorite: normale}}
+  - {t: 0, ordre: {type: transport, source: P3, destination: Q1, priorite: normale}}
+  - {t: 1, ordre: {type: transport, source: K3, destination: P3, priorite: normale}}
+  - {t: 1, ordre: {type: transport, source: P1, destination: Q2, priorite: normale}}
+  - {t: 1, ordre: {type: transport, source: P2, destination: K1, priorite: normale}}
+  - {t: 1, ordre: {type: transport, source: Q1, destination: K2, priorite: normale}}
+\end{lstlisting}
+
+\section*{Scénario \texttt{recharge}}
+\begin{lstlisting}
+# Recharge : 2 bornes (S1, S2) pour 3 robots, seuil 25 %, reprise à 90 %.
+#  - batteries basses au départ : après sa tâche, chaque robot passe sous 25 % ;
+#  - deux robots vont aux bornes, le troisième attend à son parking qu'une borne se
+#    libère (file d'attente) ; à 90 % un robot rend sa borne et retourne au parking ;
+#  - le scénario se termine quand les tâches sont finies ET les recharges terminées.
+duree_max: 1800
+batteries: {r1: 37, r2: 29, r3: 28}   # r1 fait la tâche longue (P3 -> Q1)
+evenements:
+  - {t: 0, ordre: {type: transport, source: K1, destination: P1, priorite: normale}}
+  - {t: 0, ordre: {type: transport, source: K2, destination: P2, priorite: normale}}
+  - {t: 0, ordre: {type: transport, source: P3, destination: Q1, priorite: normale}}
+\end{lstlisting}
+
+\section*{Scénario \texttt{silence} (E11)}
+\begin{lstlisting}
+# Robot qui ne répond plus (contrôleur planté ou liaison perdue), puis répond de nouveau.
+#  - T1 (K1 -> P1) et T2 (K2 -> P2) partent ; r2 (qui a T2) se tait à t = 20 s, en route vers
+#    sa palette : il s'arrête et ne publie plus son état ;
+#  - après 5 s sans nouvelles, le coordinateur le traite comme en panne : T2 (palette non
+#    levée) est remise en file et réaffectée ;
+#  - à t = 90 s r2 répond de nouveau : sa tâche ayant été réaffectée, il retourne au parking
+#    et redevient disponible.
+duree_max: 900
+evenements:
+  - {t: 0,  ordre: {type: transport, source: K1, destination: P1, priorite: normale}}
+  - {t: 0,  ordre: {type: transport, source: K2, destination: P2, priorite: normale}}
+  - {t: 20, silence: r2}
+  - {t: 90, reprise: r2}
+\end{lstlisting}
+
+\section*{Scénario \texttt{coincement} (E12)}
+\begin{lstlisting}
+# Robot coincé contre un obstacle fixe : aide du coordinateur puis escalade.
+#  - une caisse (1,2 x 1,2 m) est posée sur le point d'approche de K1 à t = 5 s : le robot qui va
+#    chercher la palette de K1 ne peut pas atteindre son but (Nav2 en échec ou robot immobile) ;
+#  - le coordinateur l'aide : dégagement vers l'espace libre (lidar) + obstacles mémorisés effacés,
+#    2 fois au plus ;
+#  - sans 0,5 m de progrès en 60 s, escalade : le robot est arrêté (statut « coince »), sa tâche
+#    (palette pas encore levée) est réaffectée ; la caisse est alors retirée (l'opérateur a dégagé
+#    le passage) et l'autre robot fait la tâche ;
+#  - T2 (K2 -> P2) se déroule normalement en parallèle.
+duree_max: 900
+evenements:
+  - {t: 0,  ordre: {type: transport, source: K1, destination: P1, priorite: normale}}
+  - {t: 0,  ordre: {type: transport, source: K2, destination: P2, priorite: normale}}
+  - {t: 2,  obstacle: K1}
+  - {t: 0,  retirer_obstacle: K1, si_journal: coincement_escalade}
+\end{lstlisting}
+
+\chapter{Messages échangés entre le coordinateur et les robots}
+\label{ann:messages}
+
+\section*{Mission envoyée à un robot (\texttt{/rX/mission}), exemple simplifié}
+\begin{lstlisting}
+{"mission_id": 1, "continuer": true,
+ "etapes": [
+   {"type": "aller",    "x": -3.5, "y": 15.0, "yaw": 1.57, "action": "garer", "poste": "C3"},
+   {"type": "aller",    "x": -5.0, "y": 10.0, "yaw": 0.0,  "action": null,    "poste": "K1"},
+   {"type": "accoster", "x": -3.0, "y": 10.0, "yaw": 0.0,  "action": "lever", "poste": "K1"},
+   {"type": "sortir",   "x": -5.0, "y": 10.0, "yaw": 0.0,  "action": null,    "poste": "K1"},
+   {"type": "aller",    "x":  2.0, "y":  8.0, "yaw": 3.14, "action": null,    "poste": "P1"},
+   {"type": "accoster", "x":  0.0, "y":  8.0, "yaw": 3.14, "action": "poser", "poste": "P1"},
+   {"type": "sortir",   "x":  2.0, "y":  8.0, "yaw": 3.14, "action": null,    "poste": "P1"},
+   {"type": "aller",    "x": -3.5, "y": 15.0, "yaw": 1.57, "action": "garer", "poste": "C3"}]}
+\end{lstlisting}
+La première étape est la position de départ. Les étapes \texttt{aller} sont confiées à Nav2, les étapes \texttt{accoster} et \texttt{sortir} sont faites par l'agent. Pour envoyer le robot se recharger, le coordinateur remplace la dernière étape par \texttt{\{"type": "aller", ..., "action": "charger", "poste": "S1"\}}.
+
+\section*{État publié par un robot (\texttt{/rX/etat}, 5 Hz)}
+\begin{lstlisting}
+{"nom": "r3", "x": -4.98, "y": 10.15, "yaw": 0.02, "xv": -4.95, "yv": 10.10,
+ "soc": 27.3, "charge": false, "etat": "accostage", "mission_id": 1, "p": 1,
+ "v": 0.2, "relances_nav2": 0, "actions_faites": []}
+\end{lstlisting}
+\texttt{x, y, yaw} : pose estimée par AMCL ; \texttt{xv, yv} : pose vraie (mesures seulement) ; \texttt{p} : dernière étape atteinte.
+
+\section*{Messages du coordinateur LLM}
+Contrôle à blanc d'un plan : la demande est envoyée sur le topic des ordres et la réponse arrive sur celui des réponses (\texttt{/coordination/reponses}) ; rien n'est créé :
+\begin{lstlisting}
+{"type": "verifier_plan", "id": "plan-7", "ordres": [
+   {"type": "transport", "source": "K1", "destination": "Q2", "priorite": "urgente", "robot": "r3"}]}
+{"id": "plan-7", "resultats": [{"ok": false, "raisons": ["poste Q2 occupé"]}]}
+\end{lstlisting}
+Après confirmation par l'opérateur, la réponse à un ordre identifié contient les champs \texttt{id}, \texttt{ok}, \texttt{raisons} et \texttt{tache}. Le journal est aussi publié en JSON sur \texttt{/coordination/evenements} (\texttt{t}, \texttt{type}, \texttt{robot}, \texttt{tache}, \texttt{details}) ; le tableau de bord en tire les alertes et les comptes rendus du fil de discussion.
+
+\chapter{Commandes utiles}
+\label{ann:commandes}
+
+\begin{lstlisting}[language=bash]
+# compilation
+cd ~/Projects/Projet_semestriel_5/simulation
+colcon build --packages-select lmr_coordination && source install/setup.bash
+
+# simulation avec fenêtre, scénario nominal
+ros2 launch lmr_coordination simulation.launch.py scenario:=nominal
+
+# cartographie de la cellule (une fois), puis navigation seule des 3 robots
+ros2 launch lmr_coordination cartographie.launch.py
+ros2 launch lmr_coordination navigation.launch.py
+
+# tous les essais du rapport, sans fenêtre, puis les figures
+./src/lmr_coordination/scripts/lancer_essais.sh
+
+# ordre envoyé à la main
+ros2 topic pub --once /coordination/ordres std_msgs/msg/String \
+  "{data: '{\"type\": \"transport\", \"source\": \"K1\", \"destination\": \"P1\"}'}"
+
+# tableau de bord en terminal, tableau de bord web (http://localhost:8080)
+ros2 run lmr_coordination tableau_bord
+ros2 run lmr_coordination dashboard
+
+# coordinateur LLM : enregistrer la clé Gemini (saisie masquée), puis évaluer sur 31 phrases
+./src/lmr_coordination/scripts/saisir_cle_gemini.sh
+python3 src/lmr_coordination/scripts/evaluer_llm.py
+
+# simulation sans scénario, commandée depuis le tableau de bord
+ros2 launch lmr_coordination simulation.launch.py
+
+# tests unitaires
+python3 -m pytest -q src/lmr_coordination/test/
+\end{lstlisting}
+
+\chapter{Organisation du dossier remis}
+\label{ann:dossier}
+
+Le dossier \texttt{Projet\_LMR\_Livraison/} regroupe tout ce qui permet de lire le travail, de voir le robot et de relancer la simulation. La figure~\ref{fig:schema_dossier} montre ses cinq dossiers, leur contenu principal et les liens entre eux.
+
+\begin{figure}[!htbp]
+  \centering
+  \includegraphics[angle=90,height=0.80\textheight]{schema_dossier.png}
+  \caption{Organisation du dossier de projet remis à l'encadrant.}
+  \label{fig:schema_dossier}
+\end{figure}

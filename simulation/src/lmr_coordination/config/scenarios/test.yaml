@@ -1,0 +1,5 @@
+# Essai de mise au point : une seule tâche
+duree_max: 600
+batteries: {r1: 90, r2: 80, r3: 70}
+evenements:
+  - {t: 0, ordre: {type: transport, source: K2, destination: P1, priorite: normale}}

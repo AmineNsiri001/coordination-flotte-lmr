@@ -1,0 +1,15 @@
+# Robot coincé contre un obstacle fixe : aide du coordinateur puis escalade.
+#  - une caisse (1,2 x 1,2 m) est posée sur le point d'approche de K1 à t = 5 s : le robot qui va
+#    chercher la palette de K1 ne peut pas atteindre son but (Nav2 en échec ou robot immobile) ;
+#  - le coordinateur l'aide : dégagement vers l'espace libre (lidar) + obstacles mémorisés effacés,
+#    2 fois au plus ;
+#  - sans 0,5 m de progrès en 60 s, escalade : le robot est arrêté (statut « coince »), sa tâche
+#    (palette pas encore levée) est réaffectée ; la caisse est alors retirée (l'opérateur a dégagé
+#    le passage) et l'autre robot fait la tâche ;
+#  - T2 (K2 -> P2) se déroule normalement en parallèle.
+duree_max: 900
+evenements:
+  - {t: 0,  ordre: {type: transport, source: K1, destination: P1, priorite: normale}}
+  - {t: 0,  ordre: {type: transport, source: K2, destination: P2, priorite: normale}}
+  - {t: 2,  obstacle: K1}
+  - {t: 0,  retirer_obstacle: K1, si_journal: coincement_escalade}

@@ -1,0 +1,319 @@
+<?xml version="1.0" ?>
+<!--
+  amr_q3 : latent lifting AMR based on the Hikrobot MR-Q3-600LE datasheet.
+  Model origin = base_footprint (floor, robot centre). Front = +X.
+
+  All Gazebo topics are left at their defaults so every spawned copy is scoped by its
+  model name (r1, r2, ...):
+    /model/<name>/cmd_vel                        geometry  (gz.msgs.Twist)      drive
+    /model/<name>/odometry                       odom      (gz.msgs.Odometry)
+    /model/<name>/tf                             odom -> base_footprint
+    /model/<name>/joint/lift_joint/0/cmd_pos     lift tray (gz.msgs.Double, 0.0 .. 0.06 m)
+    /world/<world>/model/<name>/joint_state      wheel + lift joint states
+    /world/<world>/model/<name>/link/lidar_front/sensor/lidar_front/scan
+    /world/<world>/model/<name>/link/lidar_rear/sensor/lidar_rear/scan
+-->
+<sdf version="1.9">
+  <model name="amr_q3">
+    <!-- Copie du modèle de Jasser (from_jasser/warehouse_world) : limites CDC EX-07/EX-08 + PosePublisher.
+         Visuels = modèle Blender v3 (27/11, Conception/blender/exporter_simulation.py).
+         Mis en conformité CDC (24/11) : roues D200 voie 520 (GE-02/GE-04), masse 132 kg (EX-03),
+         scanners 270 deg (EX-10), suspension des motrices (GE-08), roues folles au sol (GE-03). -->
+
+    <!-- ===================== CHASSIS ===================== -->
+    <link name="base_link">
+      <pose>0 0 0.09 0 0 0</pose>  <!-- at wheel axle height -->
+      <inertial>
+        <pose>0 0 0.03 0 0 0</pose>
+        <mass>106.0</mass>          <!-- 132 kg total - 2x4 kg roues - 2x1 kg bras de suspension - 15 kg plateau - 2x0.5 kg lidars -->
+        <inertia>                   <!-- solid box 0.95 x 0.65 x 0.20 m: I = m/12 (a^2 + b^2) -->
+          <ixx>4.201</ixx><iyy>8.561</iyy><izz>12.035</izz>
+          <ixy>0</ixy><ixz>0</ixz><iyz>0</iyz>
+        </inertia>
+      </inertial>
+
+      <visual name="body_visual">
+        <geometry><mesh><uri>meshes/base_link.obj</uri></mesh></geometry>
+      </visual>
+
+      <!-- body: 950 x 650, from 25 mm (ground clearance) to 205 mm -->
+      <collision name="body_collision">
+        <pose>0 0 0.025 0 0 0</pose>
+        <geometry><box><size>0.95 0.65 0.18</size></box></geometry>
+      </collision>
+
+      <!-- 4 roues folles sans frottement, posées au sol (polygone 700 x 520, GE-03) ; la suspension des motrices
+           règle la part du poids sur les roues motrices (GE-08) -->
+      <collision name="caster_fl">
+        <pose>0.35 0.26 -0.05 0 0 0</pose>
+        <geometry><sphere><radius>0.04</radius></sphere></geometry>
+        <surface><friction><ode><mu>0.0</mu><mu2>0.0</mu2></ode><bullet><friction>0</friction><friction2>0</friction2></bullet></friction></surface>
+      </collision>
+      <collision name="caster_fr">
+        <pose>0.35 -0.26 -0.05 0 0 0</pose>
+        <geometry><sphere><radius>0.04</radius></sphere></geometry>
+        <surface><friction><ode><mu>0.0</mu><mu2>0.0</mu2></ode><bullet><friction>0</friction><friction2>0</friction2></bullet></friction></surface>
+      </collision>
+      <collision name="caster_rl">
+        <pose>-0.35 0.26 -0.05 0 0 0</pose>
+        <geometry><sphere><radius>0.04</radius></sphere></geometry>
+        <surface><friction><ode><mu>0.0</mu><mu2>0.0</mu2></ode><bullet><friction>0</friction><friction2>0</friction2></bullet></friction></surface>
+      </collision>
+      <collision name="caster_rr">
+        <pose>-0.35 -0.26 -0.05 0 0 0</pose>
+        <geometry><sphere><radius>0.04</radius></sphere></geometry>
+        <surface><friction><ode><mu>0.0</mu><mu2>0.0</mu2></ode><bullet><friction>0</friction><friction2>0</friction2></bullet></friction></surface>
+      </collision>
+    </link>
+
+    <!-- ===================== SUSPENSION DES MOTRICES (GE-08) ===================== -->
+    <!-- bras de suspension : glissière verticale + ressort 147 N/mm, course +-10 mm.
+         Précharge 12,2 mm : 1 795 N par roue motrice en charge (CDC § 7). -->
+    <link name="left_susp">
+      <pose>0 0.26 0.10 0 0 0</pose>
+      <inertial><mass>1.0</mass><inertia><ixx>0.001</ixx><iyy>0.001</iyy><izz>0.001</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+    </link>
+    <link name="right_susp">
+      <pose>0 -0.26 0.10 0 0 0</pose>
+      <inertial><mass>1.0</mass><inertia><ixx>0.001</ixx><iyy>0.001</iyy><izz>0.001</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+    </link>
+    <joint name="left_susp_joint" type="prismatic">
+      <parent>base_link</parent>
+      <child>left_susp</child>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit><lower>-0.01</lower><upper>0.01</upper><effort>20000</effort><velocity>1.0</velocity></limit>
+        <dynamics><spring_reference>-0.0122</spring_reference><spring_stiffness>147000</spring_stiffness><damping>3000</damping></dynamics>
+      </axis>
+    </joint>
+    <joint name="right_susp_joint" type="prismatic">
+      <parent>base_link</parent>
+      <child>right_susp</child>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit><lower>-0.01</lower><upper>0.01</upper><effort>20000</effort><velocity>1.0</velocity></limit>
+        <dynamics><spring_reference>-0.0122</spring_reference><spring_stiffness>147000</spring_stiffness><damping>3000</damping></dynamics>
+      </axis>
+    </joint>
+
+    <!-- ===================== DRIVE WHEELS (D200 x 60, voie 520) ===================== -->
+    <link name="left_wheel">
+      <pose>0 0.26 0.10 0 0 0</pose>
+      <inertial>
+        <mass>4.0</mass>
+        <inertia><ixx>0.0112</ixx><iyy>0.0200</iyy><izz>0.0112</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+      </inertial>
+      <visual name="visual">
+        <geometry><mesh><uri>meshes/left_wheel.obj</uri></mesh></geometry>
+      </visual>
+      <collision name="collision">
+        <pose>0 0 0 -1.5708 0 0</pose>
+        <geometry><cylinder><radius>0.10</radius><length>0.06</length></cylinder></geometry>
+        <surface><friction><ode><mu>1.0</mu><mu2>1.0</mu2></ode></friction></surface>
+      </collision>
+    </link>
+
+    <link name="right_wheel">
+      <pose>0 -0.26 0.10 0 0 0</pose>
+      <inertial>
+        <mass>4.0</mass>
+        <inertia><ixx>0.0112</ixx><iyy>0.0200</iyy><izz>0.0112</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+      </inertial>
+      <visual name="visual">
+        <geometry><mesh><uri>meshes/right_wheel.obj</uri></mesh></geometry>
+      </visual>
+      <collision name="collision">
+        <pose>0 0 0 -1.5708 0 0</pose>
+        <geometry><cylinder><radius>0.10</radius><length>0.06</length></cylinder></geometry>
+        <surface><friction><ode><mu>1.0</mu><mu2>1.0</mu2></ode></friction></surface>
+      </collision>
+    </link>
+
+    <joint name="left_wheel_joint" type="revolute">
+      <parent>left_susp</parent>
+      <child>left_wheel</child>
+      <axis><xyz>0 1 0</xyz></axis>
+    </joint>
+    <joint name="right_wheel_joint" type="revolute">
+      <parent>right_susp</parent>
+      <child>right_wheel</child>
+      <axis><xyz>0 1 0</xyz></axis>
+    </joint>
+
+    <!-- ===================== LIFT TRAY (850 x 650, +60 mm) ===================== -->
+    <link name="lift_tray">
+      <pose>0 0 0.216 0 0 0</pose>   <!-- tray underside; top surface at 250 mm when lowered -->
+      <inertial>
+        <pose>0 0 0.017 0 0 0</pose>
+        <mass>15.0</mass>
+        <inertia><ixx>0.53</ixx><iyy>0.91</iyy><izz>1.43</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+      </inertial>
+      <visual name="visual">
+        <geometry><mesh><uri>meshes/lift_tray.obj</uri></mesh></geometry>
+      </visual>
+      <collision name="collision">
+        <pose>0 0 0.017 0 0 0</pose>
+        <geometry><box><size>0.85 0.65 0.034</size></box></geometry>
+        <surface><friction><ode><mu>1.0</mu><mu2>1.0</mu2></ode></friction></surface>
+      </collision>
+      <!-- patin antidérapant (coin du plateau) : répartit le contact pour tenir la palette en rotation -->
+      <collision name="patin_0">
+        <pose>0.35 0.25 0.036 0 0 0</pose>
+        <geometry><box><size>0.12 0.12 0.004</size></box></geometry>
+        <surface><friction><ode><mu>1.5</mu><mu2>1.5</mu2></ode></friction></surface>
+      </collision>
+      <!-- patin antidérapant (coin du plateau) : répartit le contact pour tenir la palette en rotation -->
+      <collision name="patin_1">
+        <pose>0.35 -0.25 0.036 0 0 0</pose>
+        <geometry><box><size>0.12 0.12 0.004</size></box></geometry>
+        <surface><friction><ode><mu>1.5</mu><mu2>1.5</mu2></ode></friction></surface>
+      </collision>
+      <!-- patin antidérapant (coin du plateau) : répartit le contact pour tenir la palette en rotation -->
+      <collision name="patin_2">
+        <pose>-0.35 0.25 0.036 0 0 0</pose>
+        <geometry><box><size>0.12 0.12 0.004</size></box></geometry>
+        <surface><friction><ode><mu>1.5</mu><mu2>1.5</mu2></ode></friction></surface>
+      </collision>
+      <!-- patin antidérapant (coin du plateau) : répartit le contact pour tenir la palette en rotation -->
+      <collision name="patin_3">
+        <pose>-0.35 -0.25 0.036 0 0 0</pose>
+        <geometry><box><size>0.12 0.12 0.004</size></box></geometry>
+        <surface><friction><ode><mu>1.5</mu><mu2>1.5</mu2></ode></friction></surface>
+      </collision>
+    </link>
+
+    <joint name="lift_joint" type="prismatic">
+      <parent>base_link</parent>
+      <child>lift_tray</child>
+      <axis>
+        <xyz>0 0 1</xyz>
+        <limit>
+          <lower>0.0</lower>
+          <upper>0.06</upper>
+          <effort>8000</effort>      <!-- > 600 kg x 9.81 -->
+          <velocity>0.03</velocity>
+        </limit>
+      </axis>
+    </joint>
+
+    <!-- ===================== LIDARS (encastrés dans les coins opposés) ===================== -->
+    <!-- un scanner de 270 deg (CDC EX-10) dans chaque coin opposé, tourné vers l'extérieur, ENTIÈREMENT dans
+         l'enveloppe 950 x 650 (corps Ø44 tangent aux faces de la coque) ; plan de balayage à 170 mm, dans la fente
+         sous le capot (modèle Blender v3, Conception/blender) ; couverture combinée 360 deg.
+         Les rayons qui touchent le robot lui-même sont retirés par fusion_scans. -->
+    <link name="lidar_front">
+      <pose>0.446 0.298 0.170 0 0 0.785398</pose>   <!-- coin avant gauche -->
+      <inertial>
+        <mass>0.5</mass>
+        <inertia><ixx>0.000377</ixx><iyy>0.000377</iyy><izz>0.000506</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+      </inertial>
+      <visual name="visual">
+        <geometry><mesh><uri>meshes/lidar_front.obj</uri></mesh></geometry>
+      </visual>
+      <sensor name="lidar_front" type="gpu_lidar">
+        <update_rate>10</update_rate>
+        <always_on>true</always_on>
+        <visualize>true</visualize>
+        <lidar>
+          <scan>
+            <horizontal>
+              <samples>541</samples>
+              <resolution>1</resolution>
+              <min_angle>-2.356194</min_angle>
+              <max_angle>2.356194</max_angle>
+            </horizontal>
+            <vertical><samples>1</samples><resolution>1</resolution><min_angle>0</min_angle><max_angle>0</max_angle></vertical>
+          </scan>
+          <range><min>0.05</min><max>10.0</max><resolution>0.01</resolution></range>
+          <noise><type>gaussian</type><mean>0.0</mean><stddev>0.01</stddev></noise>
+        </lidar>
+      </sensor>
+    </link>
+
+    <link name="lidar_rear">
+      <pose>-0.446 -0.298 0.170 0 0 -2.356194</pose>   <!-- coin arrière droit -->
+      <inertial>
+        <mass>0.5</mass>
+        <inertia><ixx>0.000377</ixx><iyy>0.000377</iyy><izz>0.000506</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+      </inertial>
+      <visual name="visual">
+        <geometry><mesh><uri>meshes/lidar_rear.obj</uri></mesh></geometry>
+      </visual>
+      <sensor name="lidar_rear" type="gpu_lidar">
+        <update_rate>10</update_rate>
+        <always_on>true</always_on>
+        <visualize>true</visualize>
+        <lidar>
+          <scan>
+            <horizontal>
+              <samples>541</samples>
+              <resolution>1</resolution>
+              <min_angle>-2.356194</min_angle>
+              <max_angle>2.356194</max_angle>
+            </horizontal>
+            <vertical><samples>1</samples><resolution>1</resolution><min_angle>0</min_angle><max_angle>0</max_angle></vertical>
+          </scan>
+          <range><min>0.05</min><max>10.0</max><resolution>0.01</resolution></range>
+          <noise><type>gaussian</type><mean>0.0</mean><stddev>0.01</stddev></noise>
+        </lidar>
+      </sensor>
+    </link>
+
+    <joint name="lidar_front_joint" type="fixed">
+      <parent>base_link</parent>
+      <child>lidar_front</child>
+    </joint>
+    <joint name="lidar_rear_joint" type="fixed">
+      <parent>base_link</parent>
+      <child>lidar_rear</child>
+    </joint>
+
+    <!-- ===================== PLUGINS ===================== -->
+    <!-- differential drive, limits from the datasheet (empty robot) -->
+    <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
+      <left_joint>left_wheel_joint</left_joint>
+      <right_joint>right_wheel_joint</right_joint>
+      <wheel_separation>0.52</wheel_separation>   <!-- CDC GE-02 -->
+      <wheel_radius>0.10</wheel_radius>   <!-- CDC GE-04 : D200 -->
+      <odom_publish_frequency>20</odom_publish_frequency>
+      <frame_id>odom</frame_id>
+      <child_frame_id>base_footprint</child_frame_id>
+      <max_linear_velocity>1.0</max_linear_velocity>   <!-- CDC EX-07 -->
+      <min_linear_velocity>-1.0</min_linear_velocity>
+      <max_linear_acceleration>0.5</max_linear_acceleration>   <!-- CDC EX-07 -->
+      <min_linear_acceleration>-0.8</min_linear_acceleration>   <!-- CDC EX-08 freinage -->
+      <max_angular_velocity>1.0</max_angular_velocity>
+      <min_angular_velocity>-1.0</min_angular_velocity>
+      <max_angular_acceleration>0.6</max_angular_acceleration>
+      <min_angular_acceleration>-0.6</min_angular_acceleration>
+    </plugin>
+
+    <!-- lift: send a target height in metres (0.0 = down, 0.06 = up) -->
+    <plugin filename="gz-sim-joint-position-controller-system" name="gz::sim::systems::JointPositionController">
+      <joint_name>lift_joint</joint_name>
+      <!-- force (PID) control: a lift motor pushing against tray + payload -->
+      <p_gain>200000</p_gain>
+      <i_gain>20000</i_gain>
+      <d_gain>20000</d_gain>
+      <i_max>8000</i_max>
+      <i_min>-8000</i_min>
+      <cmd_max>8000</cmd_max>
+      <cmd_min>-8000</cmd_min>
+    </plugin>
+
+    <plugin filename="gz-sim-joint-state-publisher-system" name="gz::sim::systems::JointStatePublisher"/>
+
+    <!-- Pose absolue dans le repère du monde -> /model/<name>/pose (gz.msgs.Pose).
+         Remplace la localisation par QR codes au sol du Q3-600 réel. -->
+    <plugin filename="gz-sim-pose-publisher-system" name="gz::sim::systems::PosePublisher">
+      <publish_link_pose>false</publish_link_pose>
+      <publish_collision_pose>false</publish_collision_pose>
+      <publish_visual_pose>false</publish_visual_pose>
+      <publish_nested_model_pose>false</publish_nested_model_pose>
+      <publish_model_pose>true</publish_model_pose>
+      <use_pose_vector_msg>false</use_pose_vector_msg>
+      <update_frequency>30</update_frequency>
+    </plugin>
+
+  </model>
+</sdf>

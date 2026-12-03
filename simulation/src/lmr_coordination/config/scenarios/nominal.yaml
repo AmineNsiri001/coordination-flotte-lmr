@@ -1,0 +1,12 @@
+# Scénario nominal : 5 transports pour 3 robots, avec dépendances.
+#  - T1..T3 arrivent ensemble : les 3 robots partent en même temps et se croisent ;
+#  - T4 (K3 -> P3) attend que la palette de P3 soit partie (T3) ;
+#  - T5 (P1 -> Q2) attend que la palette de T1 soit arrivée au poste P1.
+duree_max: 1200
+batteries: {r1: 90, r2: 80, r3: 70}
+evenements:
+  - {t: 0,  ordre: {type: transport, source: K1, destination: P1, priorite: normale}}
+  - {t: 0,  ordre: {type: transport, source: K2, destination: P2, priorite: normale}}
+  - {t: 0,  ordre: {type: transport, source: P3, destination: Q1, priorite: normale}}
+  - {t: 5,  ordre: {type: transport, source: K3, destination: P3, priorite: normale}}
+  - {t: 10, ordre: {type: transport, source: P1, destination: Q2, priorite: normale}}

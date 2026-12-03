@@ -1,0 +1,58 @@
+% =====================================================================
+%  CONCLUSION GÉNÉRALE ET PERSPECTIVES
+% =====================================================================
+\chapter*{Conclusion générale et perspectives}
+\addcontentsline{toc}{chapter}{Conclusion générale et perspectives}
+\markboth{Conclusion générale et perspectives}{}
+
+\section*{Bilan}
+
+Ce projet avait pour but de faire travailler ensemble plusieurs robots mobiles latents dans une cellule de production, sans collision ni blocage, et de permettre à l'opérateur de les commander en langage courant grâce à un LLM.
+
+Nous avons construit une cellule simulée complète dans Gazebo : huit postes, deux bornes de charge pour trois robots, des palettes de 600~kg réellement soulevées, et trois robots conformes au cahier des charges pour tout ce qui compte en coordination. Comme le MR-Q3-600D réel, chaque robot se repère sur une carte construite par ses scanners, se déplace avec Nav2 et termine seul l'accostage sous la palette.
+
+Un coordinateur central contrôle chaque ordre, choisit le robot le mieux placé, fait céder le passage au moins prioritaire, partage les bornes et réagit aux pannes, aux robots muets ou coincés. Un coordinateur LLM, intégré à un tableau de bord web, transforme les demandes de l'opérateur en ordres ; chaque plan est vérifié, confirmé par l'opérateur, puis recontrôlé.
+
+Les essais montrent que toutes les tâches valides sont réalisées dans les vingt essais, au centimètre près, environ 40~\% plus vite qu'avec la première version ; que la règle de priorité rend la flotte nettement plus sûre, sans la ralentir ; et que le LLM donne la décision attendue pour 30 phrases sur 31 (31 sur 31 avec le modèle de secours), en 1,9~s en moyenne, sans jamais produire d'ordre faux. En revanche, la distance de 1,8~m n'est plus une garantie absolue (0,99~m au plus près avec coordination), un robot chargé a perdu du temps près du piéton et l'accostage peut garder un léger décalage latéral (jusqu'à 6~cm). Un défaut d'accostage, provoqué par un robot passant devant le support, a été trouvé par les essais et corrigé.
+
+Le tableau~\ref{tab:bilan_exigences} reprend les exigences fixées au chapitre~\ref{chap:contexte}.
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Bilan des exigences du système de coordination}
+\label{tab:bilan_exigences}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabularx}{\linewidth}{>{\bfseries\raggedright\arraybackslash}p{1.5cm} >{\raggedright\arraybackslash}p{4.6cm} c Y}
+\toprule
+Réf. & Exigence & Statut & Preuve \\
+\midrule
+EC-01 & Transporter les palettes & \textcolor{vertok}{atteinte} & toutes les tâches valides terminées (E1 à E10), palettes vérifiées dans Gazebo \\
+EC-02 & Répartir automatiquement & \textcolor{vertok}{atteinte} & stratégies « plus proche » et FIFO \\
+EC-03 & Éviter les collisions & \textcolor{vertok}{atteinte} & aucune collision ; nominal : 1,28--1,48~m avec coordination, 0,81--0,94~m sans ; 1,8~m non garantis \\
+EC-04 & Éviter les blocages & \textcolor{vertok}{atteinte} & blocages face à face réglés par dégagement (E1, E4, E9) ; robot coincé aidé puis remplacé (E12) ; non démontré formellement \\
+EC-05 & Tâches urgentes & \textcolor{vertok}{atteinte} & préemption (E5) \\
+EC-06 & Panne d'un robot & \textcolor{vertok}{atteinte} & réaffectation et évacuation (E6) ; robot muet détecté en 5~s (E11) \\
+EC-07 & Refuser les ordres impossibles & \textcolor{vertok}{atteinte} & 4 refus motivés sur 4 (E7) \\
+EC-08 & Gérer l'énergie & \textcolor{vertok}{atteinte} & contrôle d'énergie, 2 bornes partagées par 3 robots (E6, E10) \\
+EC-09 & Tolérer un réseau lent & \textcolor{vertok}{atteinte} & tâches faites avec 0,5 et 2~s (E4) ; l'accostage à 10~cm venait d'un autre défaut, corrigé (1,1~cm au plus ensuite) \\
+EC-10 & Accepter des ordres d'un LLM & \textcolor{vertok}{atteinte} & LLM branché, plan vérifié puis confirmé ; 30/31 décisions correctes (modèle principal) et 31/31 (secours) \\
+EC-11 & Mesurer les performances & \textcolor{vertok}{atteinte} & fichiers, figures et tableaux automatiques \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section*{Perspectives}
+
+\input{chapitres/perspectives_llm}
+
+\subsection*{Coordination et simulation}
+
+\begin{itemize}
+  \item \textbf{Agrandir la flotte} : tester six robots ou plus, avec davantage de postes, pour mesurer les limites de la règle de priorité et mieux comparer les stratégies d'affectation.
+  \item \textbf{Mieux combiner Nav2 et la coordination} : réserver des zones critiques (sorties de parkings, couloirs étroits) comme le faisaient les verrous de la première version, décaler les départs simultanés, régler Nav2 pour un robot chargé près d'un piéton, et supprimer le léger décalage latéral qui subsiste parfois à l'accostage.
+  \item \textbf{Rendre la simulation plus réaliste} : modèle de batterie calibré sur l'exigence d'autonomie, modèle du robot issu directement de la conception détaillée, refaire la carte quand la cellule change.
+  \item \textbf{Améliorer la robustesse} : démonstration formelle de l'absence d'interblocage, coordinateur de secours.
+  \item \textbf{Aller vers les outils standards} : comparer notre coordinateur à Open-RMF, qui sait piloter des robots Nav2.
+  \item \textbf{Passer au robot réel} : valider l'architecture sur un prototype équipé de scanners laser, avec la même carte SLAM et la même pile Nav2.
+\end{itemize}

@@ -1,0 +1,162 @@
+% =====================================================================
+%  CHAPITRE 3 — ENVIRONNEMENT DE SIMULATION (version courte)
+% =====================================================================
+\chapter{Environnement de simulation}
+\label{chap:simulation}
+
+\section{Introduction}
+
+Tout le projet se déroule en simulation. Avant de coordonner plusieurs robots, il faut trois éléments : une cellule de production réaliste, un modèle du robot qui respecte les grandeurs principales du cahier des charges, et un moyen pour chaque robot de se repérer et de se déplacer dans la cellule. Ce chapitre les présente.
+
+\section{Outils utilisés}
+
+\begin{itemize}
+  \item \textbf{Gazebo} (version Harmonic) \cite{gazebo} : simulateur 3D avec moteur physique. Il simule la cellule, les robots, leurs roues, leurs scanners laser et les palettes de 600~kg, qui sont réellement soulevées.
+  \item \textbf{ROS~2} (version Jazzy) \cite{ros2} : l'outil standard pour faire communiquer les programmes d'un robot (encadré ci-dessous).
+  \item \textbf{slam\_toolbox} \cite{slamtoolbox} et \textbf{Nav2} \cite{nav2} : modules de ROS~2 pour construire la carte de la cellule et faire naviguer chaque robot sur cette carte.
+  \item \textbf{Python} : langage de tous nos programmes (coordinateur, robots, scénarios, analyse des résultats).
+\end{itemize}
+
+\begin{center}
+\fcolorbox{bleuENISo}{bleuENISo!5}{\begin{minipage}{0.92\linewidth}
+\textbf{ROS~2 en quelques mots.} Un système ROS~2 est un ensemble de petits programmes indépendants, appelés \textbf{nœuds} (par exemple : le coordinateur, l'agent de chaque robot, la navigation de chaque robot). Les nœuds ne s'appellent pas directement : ils échangent des \textbf{messages} sur des canaux nommés, les \textbf{topics}, comme des stations de radio. Un nœud publie sur un topic (par exemple \texttt{/r1/etat}, l'état du robot r1) et tous les nœuds abonnés reçoivent le message. Pour une tâche longue qui doit rendre compte de son avancement, ROS~2 offre les \textbf{actions} : on demande par exemple à la navigation « va à tel point », et elle répond « en cours\ldots{} arrivé ». Chaque robot a ses topics dans son propre \emph{espace de noms} (\texttt{/r1}, \texttt{/r2}, \texttt{/r3}), ce qui permet de faire tourner trois robots identiques sans confusion.
+\end{minipage}}
+\end{center}
+
+\section{La cellule de production}
+\label{sec:cellule}
+
+La cellule est construite dans l'entrepôt modélisé par un membre de l'équipe : un bâtiment avec deux rangées d'étagères, des piliers, un quai extérieur et un piéton qui traverse l'allée (figure~\ref{fig:capture_ensemble}). Nous y avons ajouté les postes, les palettes et le marquage au sol.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{capture_ensemble.png}
+\caption{Vue d'ensemble de la cellule dans Gazebo pendant le scénario nominal : au premier plan, un robot chargé croise le piéton ; au fond, les postes de production}
+\label{fig:capture_ensemble}
+\end{figure}
+
+La cellule compte huit postes (tableau~\ref{tab:postes}) : les stocks, d'où partent les palettes pleines, les postes de travail et les quais d'expédition. S'y ajoutent trois parkings d'attente, un par robot, et \textbf{deux bornes de charge pour trois robots} : comme dans une installation réelle, il y a moins de bornes que de robots, et le coordinateur doit les partager.
+
+\begin{table}[!htbp]
+\centering
+\caption{Postes de la cellule et état initial}
+\label{tab:postes}
+\renewcommand{\arraystretch}{1.25}
+\begin{tabular}{l l l c}
+\toprule
+Code & Nom & Rôle & Palette au départ \\
+\midrule
+K1, K2, K3 & Stock 1 à 3 & stock & oui \\
+P1, P2 & Postes de travail 1 et 2 & production & non \\
+P3 & Poste de travail 3 & production & oui \\
+Q1, Q2 & Quais d'expédition 1 et 2 & expédition & non \\
+C1, C2, C3 & Parkings des robots r1, r2, r3 & attente & -- \\
+S1, S2 & Bornes de charge & recharge, partagées & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Chaque palette pèse \textbf{600~kg} (charge maximale du cahier des charges) et mesure $1{,}2 \times 1{,}2$~m. Elle repose sur un support formé de deux murets parallèles (figure~\ref{fig:capture_postes}). Le dessous de la palette est à 0,28~m du sol et le robot mesure 0,25~m de haut : il passe dessous, monte son plateau de 60~mm, et la palette décolle de ses supports.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.75\linewidth]{capture_postes.png}
+\caption{Postes de travail : palettes sur leurs supports et robots sous leur palette (palettes affichées semi-transparentes)}
+\label{fig:capture_postes}
+\end{figure}
+
+Toute la cellule (postes, parkings, bornes, vitesses, distance de sécurité, seuils de recharge) est décrite dans un seul fichier de configuration. Un script en tire le monde Gazebo, et le coordinateur lit le même fichier : la simulation et les missions ne peuvent pas se contredire, et ajouter un poste revient à ajouter une ligne.
+
+\section{Carte, localisation et navigation}
+\label{sec:carte}
+
+\subsection{Pourquoi une navigation sur carte ?}
+
+Une première version du projet faisait suivre aux robots un réseau de voies fixes à sens unique, à la manière d'une grille de QR codes collée au sol. Nous l'avons remplacée par une navigation libre sur une carte, pour trois raisons : c'est le fonctionnement du MR-Q3-600D en version laser \cite{hikrobot}, qui se repère sur les murs sans marquage au sol ; un robot peut contourner un obstacle imprévu (piéton, robot en panne) au lieu de l'attendre ; et il n'y a aucune voie à tracer pour ajouter un poste. En contrepartie, les trajets ne sont plus connus à l'avance : le coordinateur règle les croisements pendant l'exécution (chapitre~\ref{chap:coordination}).
+
+\subsection{Construction de la carte (SLAM)}
+
+Chaque robot porte deux scanners laser qui mesurent la distance aux obstacles tout autour de lui. La carte est construite une seule fois, avant les essais, par \textbf{SLAM} (\emph{Simultaneous Localization And Mapping}, cartographie et localisation simultanées) : un robot fait le tour de la cellule vide, et le logiciel assemble ses mesures en une carte tout en corrigeant sa position. La position réelle donnée par le simulateur n'est pas utilisée : la carte est obtenue comme sur un vrai robot. L'odométrie des roues seule dérive d'environ 5~\% en rotation ; le SLAM corrige cette dérive, et l'écart final n'était que d'environ 8~cm. La carte est ensuite enregistrée (figure~\ref{fig:carte_slam}).
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[height=0.5\textheight]{carte_slam.png}
+\caption{Carte de la cellule construite par SLAM (noir : obstacles, blanc : espace libre, gris : zone non vue), avec les postes et les parkings}
+\label{fig:carte_slam}
+\end{figure}
+
+\subsection{Localisation et navigation (AMCL et Nav2)}
+
+Pendant les essais, les trois robots partagent cette carte. Chacun estime sa position par \textbf{AMCL} \cite{amcl} : il compare en continu ce que voient ses scanners à la carte. Après réglage, l'erreur de localisation est de 6 à 10~cm en moyenne.
+
+Chaque robot a ensuite sa propre \textbf{pile Nav2} \cite{nav2} : on lui donne un point à atteindre, il calcule le chemin le plus court sur la carte et le suit (0,8~m/s au plus, 0,5~m/s chargé), en contournant les obstacles que voient ses scanners, y compris les autres robots et le piéton. Quand le robot porte une palette, son emprise passe de $0{,}95 \times 0{,}65$~m à $1{,}2 \times 1{,}2$~m pour que la navigation tienne compte de la charge.
+
+\subsection{Points d'approche et accostage}
+
+Nav2 n'est pas assez précis pour faire entrer un robot sous une palette : il n'y a qu'une vingtaine de centimètres de marge de chaque côté. La navigation se fait donc en deux temps (figure~\ref{fig:plan_cellule}) :
+\begin{enumerate}
+  \item Nav2 conduit le robot jusqu'au \textbf{point d'approche} du poste, à 2~m du support, dans l'axe d'entrée ;
+  \item le robot fait lui-même l'\textbf{accostage} : il repère les deux murets du support avec ses scanners, s'aligne sur leur milieu et avance lentement jusqu'au centre du support. Il se recale ainsi sur le support lui-même et non sur la carte : l'accostage ne dépend pas de l'erreur de localisation.
+\end{enumerate}
+Après la levée ou la pose, il ressort en marche arrière jusqu'au point d'approche.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[height=0.55\textheight]{plan_cellule.png}
+\caption{Plan de la cellule : postes, parkings, bornes de charge et axes d'entrée (en mètres)}
+\label{fig:plan_cellule}
+\end{figure}
+
+\subsection{Distance de sécurité}
+\label{sec:distance_secu}
+
+Nous avons fixé une \textbf{distance de sécurité de 1,8~m} entre les centres de deux robots. Elle vient du cas le plus défavorable : deux robots chargés dont les palettes de $1{,}2 \times 1{,}2$~m se touchent par un coin, soit $2 \times 0{,}6\sqrt{2} \approx 1{,}70$~m, plus une marge de 10~cm. Sous cette distance, le coordinateur fait céder le passage au robot le moins prioritaire (chapitre~\ref{chap:coordination}).
+
+\section{Le robot en simulation}
+\label{sec:robot_simu}
+
+Pour la simulation, nous utilisons un modèle simplifié du robot conçu au chapitre~\ref{chap:conception} : un châssis de $0{,}95 \times 0{,}65$~m, deux roues motrices au centre avec suspension, quatre roues folles, un plateau élévateur de 60~mm de course et deux scanners laser encastrés dans deux coins opposés, qui voient à eux deux tout autour du robot. Le tableau~\ref{tab:robot_simu} le compare au cahier des charges (CDC).
+
+\begin{table}[!htbp]
+\centering
+\small
+\caption{Modèle de simulation comparé au cahier des charges}
+\label{tab:robot_simu}
+\renewcommand{\arraystretch}{1.2}
+\begin{tabularx}{\linewidth}{>{\bfseries\raggedright\arraybackslash}p{3.1cm} >{\raggedright\arraybackslash}p{3.6cm} >{\raggedright\arraybackslash}p{3.4cm} Y}
+\toprule
+Grandeur & Cahier des charges & Simulation & Remarque \\
+\midrule
+Charge & 600 kg, palette incluse & palette 1,2 × 1,2 m de 600 kg & conforme \\
+Encombrement & $950 \times 650$ mm & $950 \times 650$ mm & conforme \\
+Course de levage & 60 mm & 60 mm & conforme \\
+Vitesse & $\leq 1{,}0$ m/s & 0,8 à vide, 0,5 chargé & conforme \\
+Accélération & $\leq 0{,}5$ m/s$^2$ & $\leq 0{,}5$ m/s$^2$ & conforme \\
+Masse propre & $\leq 132$ kg & 132 kg & conforme \\
+Roues motrices & Ø 200 mm, voie 520 mm & Ø 200 mm, voie 520 mm & conforme \\
+Perception & 2 scanners de 270°, 360° au total & 2 scanners de 270°, 360° au total & conforme (non certifiés sécurité) \\
+\midrule
+Plateau & disque Ø 480 mm & plateau $850 \times 650$ mm & \textcolor{orangeinfo}{écart} : plateau carré comme le robot réel \\
+Interface de charge & berceau $800 \times 600$ mm & patins antidérapants & \textcolor{orangeinfo}{simplifié} \\
+Déplacement chargé & « disque abaissé » (EX-07) & plateau levé & \textcolor{orangeinfo}{interprété} comme le robot réel \\
+Signalisation & arrêts d'urgence, pare-chocs, voyant & non modélisée & \textcolor{orangeinfo}{simplifié} \\
+Suspension & réglée à vide et en charge & réglée en charge & \textcolor{orangeinfo}{partiel} \\
+Batterie & autonomie du CDC & modèle simple, recharge accélérée & \textcolor{orangeinfo}{non calibré} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Les grandeurs qui comptent pour la coordination (encombrement, charge, vitesse, levage, perception) sont conformes. Les écarts restants sont mineurs et sans effet sur la circulation des robots :
+\begin{itemize}
+  \item le \textbf{plateau} est carré, comme celui du MR-Q3-600D réel, au lieu du disque du CDC, et le berceau est remplacé par des patins qui empêchent la palette de glisser ;
+  \item l'exigence EX-07 (« déplacement disque abaissé uniquement ») interdirait, prise à la lettre, de transporter la palette. Nous l'avons lue comme le fonctionnement du robot réel \cite{hikrobot} : levée et pose \emph{à l'arrêt}, transport plateau levé ;
+  \item la \textbf{suspension} est réglée pour le robot chargé, comme le demande le CDC ; à vide, le châssis est soulevé d'environ 5~mm. Le réglage à vide est un point à reprendre dans la conception détaillée ;
+  \item la \textbf{signalisation} n'est pas modélisée, et les scanners simulés ne sont pas des scanners de sécurité certifiés ;
+  \item la \textbf{batterie} est un modèle simple : elle baisse avec le temps, la distance (deux fois plus vite chargé) et chaque levée, et ne remonte que sur une borne. Comme le robot réel, le robot va se recharger sous \textbf{25~\%} et repart à \textbf{90~\%}. La recharge est accélérée pour que les essais restent courts : ce modèle teste les décisions du coordinateur, pas l'autonomie réelle.
+\end{itemize}
+
+Enfin, la position réelle des robots donnée par Gazebo ne sert jamais à les piloter : elle sert seulement à \emph{mesurer}, pendant les essais, l'erreur de localisation, la précision d'accostage et la distance entre robots. Les durées sont mesurées en temps simulé, indépendamment de la vitesse de l'ordinateur.
+
+\section{Conclusion}
+
+Nous disposons d'une cellule de production simulée complète : huit postes, deux bornes de charge pour trois robots, des palettes de 600~kg réellement soulevées, et trois robots conformes au cahier des charges pour tout ce qui compte en coordination. Comme le MR-Q3-600D en version laser, chaque robot se repère sur une carte construite par ses scanners, se déplace librement avec Nav2, puis termine seul l'accostage sous la palette. Le chapitre suivant présente les programmes qui font travailler ces trois robots ensemble.

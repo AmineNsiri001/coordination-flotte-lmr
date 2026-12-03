@@ -1,0 +1,2093 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fleet Command</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* =====================================================================
+   FLEET COMMAND — Precision Engineering Console (raffinement)
+   Présentation seulement : mêmes points d'accès (/api/cellule, /api/flux,
+   /api/ordre, /api/chat, /api/plan). Toutes les positions, chemins et états
+   affichés viennent du flux en direct (coordinateur, agents, Nav2).
+   ===================================================================== */
+:root {
+  --fond: #F1F2EE; --surface: #FAFAF7; --surface2: #E9ECE6; --papier: #F6F5F0; --survol: #F4F5F1;
+  --texte: #1F2722; --doux: #5B645C; --pale: #868E87;
+  --trait: #D6DBD4; --trait-fin: #E5E8E2; --trait-fort: #BCC4BB;
+  --petrole: #245B62; --petrole-f: #1B4A50; --bleu: #426A85; --orange: #CF7330; --ok: #36806A; --erreur: #B94A42;
+  --palette: #B98A55;
+  --mono: "IBM Plex Mono", "DejaVu Sans Mono", ui-monospace, monospace;
+  --sans: "IBM Plex Sans", "Noto Sans", "DejaVu Sans", system-ui, sans-serif;
+  --rayon: 3px;
+  --ombre: 0 1px 0 rgba(31,39,34,.04), 0 1px 2px rgba(31,39,34,.04);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--fond); color: var(--texte); font: 14px/1.45 var(--sans);
+  -webkit-font-smoothing: antialiased; overflow: hidden; font-feature-settings: "tnum" 0; }
+.mono, .num-t { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+button, select, input { font: inherit; color: inherit; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: #CDD2CB; border: 2px solid var(--surface); }
+::-webkit-scrollbar-track { background: transparent; }
+::selection { background: rgba(36,91,98,.18); }
+:focus-visible { outline: 2px solid rgba(36,91,98,.45); outline-offset: 1px; }
+
+/* ---------------- en-tête ---------------- */
+header { height: 60px; display: flex; align-items: stretch; background: var(--surface); border-bottom: 1px solid var(--trait); position: relative; z-index: 5; }
+.marque { display: flex; align-items: center; gap: 13px; padding: 0 24px 0 18px; border-right: 1px solid var(--trait); min-width: 0; }
+.marque svg { flex: none; }
+.marque h1 { margin: 0; font-size: 17px; line-height: 1; font-weight: 400; letter-spacing: -.01em; white-space: nowrap; }
+.marque h1 b { font-weight: 600; }
+.marque small { display: block; color: var(--doux); font-size: 11.5px; margin-top: 5px; white-space: nowrap; }
+.marque small span { font-family: var(--mono); font-size: 10.5px; color: var(--petrole); }
+.indicateurs { display: flex; align-items: center; gap: 22px; padding: 0 22px; min-width: 0; overflow: hidden; }
+.ind { display: flex; flex-direction: column; gap: 2px; white-space: nowrap; }
+.ind .lib { font-size: 11.5px; color: var(--doux); }
+.ind .val { font: 500 14px var(--mono); font-variant-numeric: tabular-nums; display: flex; align-items: baseline; gap: 5px; }
+.ind .val small { font: 400 11px var(--sans); color: var(--doux); }
+.etats { display: flex; align-items: stretch; margin-left: auto; }
+.mesure { display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 0 20px; border-left: 1px solid var(--trait); min-width: 0; }
+.mesure .lib { font-size: 11.5px; color: var(--doux); white-space: nowrap; }
+.mesure .val { display: flex; align-items: center; gap: 7px; font: 500 13px var(--mono); white-space: nowrap; }
+.mesure.horloge { min-width: 128px; }
+.mesure.horloge .val { font-size: 18px; font-weight: 500; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.led { width: 7px; height: 7px; background: var(--pale); flex: none; transition: background .3s; }
+.led.ok { background: var(--ok); } .led.att { background: var(--orange); } .led.ko { background: var(--erreur); }
+.icones { display: flex; align-items: center; gap: 6px; padding: 0 16px; border-left: 1px solid var(--trait); }
+.icone-btn { position: relative; width: 34px; height: 34px; border-radius: var(--rayon); display: grid; place-items: center;
+  border: 1px solid transparent; background: transparent; cursor: pointer; color: var(--doux); transition: background .15s, color .15s; }
+.icone-btn:hover { color: var(--texte); background: var(--surface2); }
+.compteur { position: absolute; top: 3px; right: 2px; min-width: 15px; height: 15px; padding: 0 3px;
+  background: var(--erreur); color: #fff; font: 600 9.5px var(--mono); display: none; place-items: center; }
+.compteur.vu { display: grid; animation: pose .25s ease-out; }
+@keyframes pose { from { opacity: 0; transform: translateY(-3px); } }
+
+/* ---------------- disposition ---------------- */
+main { height: calc(100vh - 60px); display: grid; gap: 12px; padding: 12px;
+  grid-template-columns: minmax(0, 1fr) 520px; grid-template-rows: minmax(0, 1fr) 298px;
+  grid-template-areas: "carte droite" "bas droite"; }
+.zone-carte { grid-area: carte; }
+.zone-bas { grid-area: bas; display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(330px, 1fr); gap: 12px; min-height: 0; }
+.zone-droite { grid-area: droite; display: grid; grid-template-rows: auto minmax(200px, 1fr) minmax(320px, 1.25fr); gap: 12px; min-height: 0; }
+.panneau { background: var(--surface); border: 1px solid var(--trait); border-radius: var(--rayon); min-height: 0; min-width: 0;
+  display: flex; flex-direction: column; box-shadow: var(--ombre); }
+.entete { display: flex; align-items: center; gap: 11px; height: 42px; padding: 0 14px; border-bottom: 1px solid var(--trait); flex: none; }
+.entete .no { font: 500 11.5px var(--mono); color: var(--petrole); padding-right: 11px; border-right: 1px solid var(--trait); line-height: 16px; }
+.entete h2 { margin: 0; font-size: 14.5px; font-weight: 600; white-space: nowrap; letter-spacing: -.005em; }
+.entete h2 small { font-weight: 400; color: var(--doux); font-size: 12.5px; }
+.entete .fin { margin-left: auto; display: flex; gap: 12px; align-items: center; min-width: 0; }
+.corps { padding: 12px 14px; min-height: 0; overflow: auto; flex: 1; }
+.etiquette-num { font: 400 11.5px var(--mono); color: var(--doux); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.marque-src { font: 600 9.5px var(--mono); padding: 2px 5px; border: 1px solid currentColor; border-radius: 2px; letter-spacing: .05em; }
+.src-llm { color: var(--petrole); }
+.src-man { color: var(--texte); }
+
+/* ---------------- espace de travail ---------------- */
+.zone-carte .corps { padding: 0; position: relative; overflow: hidden; background: var(--papier); }
+#svg { width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; user-select: none; }
+#svg.glisse { cursor: grabbing; }
+.cadre-repere { position: absolute; width: 14px; height: 14px; border-color: var(--trait-fort); border-style: solid; pointer-events: none; z-index: 1; }
+.cadre-repere.hg { top: 8px; left: 8px; border-width: 1px 0 0 1px; } .cadre-repere.hd { top: 8px; right: 8px; border-width: 1px 1px 0 0; }
+.cadre-repere.bg { bottom: 8px; left: 8px; border-width: 0 0 1px 1px; } .cadre-repere.bd { bottom: 8px; right: 8px; border-width: 0 1px 1px 0; }
+.outils { position: absolute; top: 16px; right: 16px; display: flex; flex-direction: column; z-index: 2;
+  background: var(--surface); border: 1px solid var(--trait); border-radius: var(--rayon); box-shadow: var(--ombre); }
+.outils button { width: 32px; height: 32px; border: 0; cursor: pointer; background: transparent; color: var(--doux);
+  display: grid; place-items: center; transition: background .15s, color .15s; }
+.outils button + button, .outils .sep + button, .outils .zoom-val + button { border-top: 1px solid var(--trait-fin); }
+.outils button:hover { color: var(--texte); background: var(--surface2); }
+.outils button.actif { color: var(--petrole); background: rgba(36,91,98,.07); }
+.outils .sep { height: 5px; background: var(--fond); border-top: 1px solid var(--trait); border-bottom: 1px solid var(--trait); }
+.outils .zoom-val { font: 500 10px var(--mono); color: var(--doux); text-align: center; padding: 4px 0; border-top: 1px solid var(--trait-fin); font-variant-numeric: tabular-nums; }
+.legende { position: absolute; left: 16px; bottom: 14px; z-index: 2; display: flex; flex-wrap: wrap; gap: 5px 16px; max-width: calc(100% - 32px);
+  padding: 7px 12px; border: 1px solid var(--trait); background: rgba(250,250,247,.95); font-size: 11.5px; color: var(--doux); box-shadow: var(--ombre); }
+.legende .titre-leg { display: none !important; grid-column: 1 / -1; font: 500 11px var(--mono); color: var(--texte); padding-bottom: 5px; border-bottom: 1px solid var(--trait-fin); margin-bottom: 1px;
+  display: flex; justify-content: space-between; gap: 12px; }
+.legende .titre-leg small { font: 400 10.5px var(--mono); color: var(--doux); }
+.legende span { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.legende svg { flex: none; overflow: visible; }
+.cartouche { position: absolute; right: 58px; top: 16px; z-index: 2; display: grid; grid-template-columns: auto auto auto auto;
+  border: 1px solid var(--trait-fort); background: rgba(250,250,247,.95); font-size: 11px; box-shadow: var(--ombre); }
+.cartouche > div { padding: 5px 10px; border-bottom: 1px solid var(--trait-fin); }
+.cartouche > div { border-bottom: 0 !important; }
+.cartouche > div:nth-child(odd) { color: var(--doux); border-left: 1px solid var(--trait-fin); }
+.cartouche > div:first-child { border-left: 0; }
+#curseur { min-width: 132px; }
+.cartouche > div:nth-child(even) { font-family: var(--mono); color: var(--texte); font-variant-numeric: tabular-nums; }
+.cartouche > div:nth-last-child(-n+2) { border-bottom: 0; }
+.cartouche .titre-c { grid-column: 1 / -1; font: 600 11.5px var(--sans); color: var(--texte) !important; border-right: 0 !important; background: var(--surface2); }
+.barre-echelle { display: inline-flex; align-items: center; gap: 7px; }
+.barre-echelle i { display: inline-block; height: 5px; border: 1px solid var(--texte); border-top: 0; transition: width .2s; }
+.axes-glyphe { position: absolute; left: 22px; top: 20px; z-index: 2; pointer-events: none; }
+.calques { position: absolute; top: 16px; right: 58px; z-index: 3; width: 250px; padding: 4px 0; border-radius: var(--rayon);
+  border: 1px solid var(--trait-fort); background: var(--surface); display: none; box-shadow: 0 6px 20px rgba(32,41,35,.1); animation: ouvre .14s ease-out; }
+.calques.ouvert { display: block; }
+.calques h3, .menu h3 { margin: 0; padding: 7px 12px 6px; font: 500 11px var(--mono); color: var(--doux); border-bottom: 1px solid var(--trait-fin); }
+.calques label { display: flex; align-items: center; gap: 9px; padding: 6px 12px; color: var(--texte); cursor: pointer; font-size: 12.5px; }
+.calques label:hover { background: var(--fond); }
+.calques input, .menu input { accent-color: var(--petrole); }
+@keyframes ouvre { from { opacity: 0; transform: translateY(-3px); } }
+/* info-bulle de l'espace de travail */
+.bulle { position: absolute; z-index: 4; pointer-events: none; min-width: 190px; max-width: 280px; padding: 8px 10px 9px;
+  background: var(--surface); border: 1px solid var(--trait-fort); box-shadow: 0 6px 18px rgba(32,41,35,.12); font-size: 11.5px;
+  opacity: 0; transform: translateY(3px); transition: opacity .12s, transform .12s; }
+.bulle.vue { opacity: 1; transform: none; }
+.bulle .b-t { display: flex; align-items: baseline; gap: 8px; font: 600 12.5px var(--mono); margin-bottom: 5px; padding-bottom: 5px; border-bottom: 1px solid var(--trait-fin); }
+.bulle .b-t small { font: 400 11px var(--sans); color: var(--doux); }
+.bulle dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0; }
+.bulle dt { color: var(--doux); } .bulle dd { margin: 0; font-family: var(--mono); font-size: 11px; text-align: right; }
+
+/* éléments SVG */
+.st-cadre { fill: #FDFDFB; stroke-width: .055; transition: fill .3s; }
+.st-stock { stroke: var(--bleu); } .st-production { stroke: var(--petrole); } .st-expedition { stroke: var(--texte); }
+.station { cursor: default; }
+.station:hover .st-cadre { fill: #F1F4F0; }
+.station.libre .st-cadre { stroke-dasharray: .12 .09; }
+.station.choisie .st-cadre { stroke-width: .09; }
+.st-parking { fill: none; stroke: #A3AAA2; stroke-dasharray: .2 .13; stroke-width: .04; }
+.st-borne { fill: rgba(207,115,48,.05); stroke: var(--orange); stroke-width: .045; transition: fill .3s, stroke .3s; }
+.st-borne.active { fill: rgba(54,128,106,.1); stroke: var(--ok); }
+.nom-st { font: 600 .58px var(--mono); fill: var(--texte); paint-order: stroke; stroke: var(--papier); stroke-width: .22px; stroke-linejoin: round; }
+.nom-st.secondaire { fill: var(--doux); font-weight: 500; }
+.role-st { font: 500 .36px var(--sans); fill: var(--doux); letter-spacing: .02px; paint-order: stroke; stroke: var(--papier); stroke-width: .18px; }
+.resa { font: 600 .36px var(--mono); }
+.cote { font: 400 .42px var(--mono); fill: #9AA29B; }
+.axe { stroke: #A8BAC1; stroke-width: .03; stroke-dasharray: .22 .16; }
+.robot { cursor: pointer; }
+.robot .pose { transition: transform .22s linear; }
+.robot .cap { transition: transform .22s linear; }
+.robot-corps { stroke: rgba(31,39,34,.7); stroke-width: .03; }
+.robot .lisere { fill: none; stroke: #FAFAF7; stroke-width: .12; }
+.robot .fond-choix { display: none; }
+.robot.choisi .fond-choix { display: inline; }
+.vitesse { stroke-width: .06; stroke-linecap: round; }
+.robot:hover .anneau { stroke-width: .07; }
+.viseur { display: none; fill: none; stroke: var(--texte); stroke-width: .05; }
+.robot.choisi .viseur { display: inline; animation: vise .3s ease-out; }
+@keyframes vise { from { opacity: 0; transform: scale(1.25); } }
+.anneau { fill: none; stroke-width: .045; transition: stroke .3s, opacity .3s, stroke-width .15s; }
+.anneau.mouvement { stroke-width: .05; }
+.anneau.mission { stroke-width: .05; stroke-dasharray: .3 .08; }
+.anneau.retour { stroke-dasharray: .08 .12; }
+.anneau.attente { stroke: #A9B0A8 !important; stroke-dasharray: .14 .1; }
+.anneau.securite { stroke: var(--orange) !important; stroke-width: .07; }
+.anneau.bloque { stroke: var(--erreur) !important; stroke-width: .07; stroke-dasharray: .18 .09; }
+.anneau.defaut { stroke: var(--erreur) !important; stroke-width: .09; }
+.anneau.charge { stroke: var(--ok) !important; stroke-dasharray: .1 .1; stroke-width: .06; }
+.puce-robot rect { transition: fill .2s; }
+.puce-robot text { font: 600 .4px var(--mono); }
+.activite-svg { font: 500 .38px var(--sans); fill: var(--texte); }
+.trace-ancienne { fill: none; stroke-width: .05; stroke-linecap: round; stroke-linejoin: round; opacity: .2; }
+.trace { fill: none; stroke-width: .07; stroke-linecap: round; stroke-linejoin: round; opacity: .5; }
+.chemin { fill: none; stroke-width: .05; stroke-dasharray: .2 .16; stroke-linecap: butt; opacity: .95; }
+.chemin-fond { fill: none; stroke: #FAFAF7; stroke-width: .16; opacity: .85; stroke-linecap: round; stroke-linejoin: round; }
+.fleche-chemin { opacity: .85; }
+.vers-but { stroke-width: .03; stroke-dasharray: .1 .2; opacity: .55; }
+.vers-but.leger { opacity: .3; }
+.cible { fill: none; stroke-width: .045; }
+.reticule { transition: transform .6s cubic-bezier(.3,.7,.3,1); }
+.reticule.nouveau .cible { animation: vise .5s ease-out; }
+.zone-secu { fill: none; stroke: #C4CAC2; stroke-width: .03; stroke-dasharray: .12 .12; }
+.zone-secu.proche { stroke: var(--orange); stroke-width: .045; }
+.lien-cession { stroke: var(--orange); stroke-width: .05; stroke-dasharray: .16 .12; }
+.route-tache { fill: none; stroke-width: .09; stroke-dasharray: .45 .2; opacity: .9; }
+#svg.avec-choix .calque-robot:not(.du-choisi) { opacity: .22; transition: opacity .25s; }
+#svg.avec-choix .calque-robot.du-choisi .trace { opacity: .8; stroke-width: .08; }
+#svg.avec-choix .calque-robot.du-choisi .chemin { stroke-width: .07; opacity: 1; }
+#svg.avec-choix .calque-robot.du-choisi .cible { stroke-width: .08; }
+#svg.avec-choix .calque-robot.du-choisi .zone-but { fill-opacity: .16; }
+.zone-but { fill-opacity: .07; }
+.reduit * { animation: none !important; transition: none !important; }
+
+/* ---------------- flotte ---------------- */
+.flotte { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; }
+.carte-robot { position: relative; padding: 11px 14px 12px; cursor: pointer; transition: background .2s; min-width: 0; }
+.carte-robot + .carte-robot { border-left: 1px solid var(--trait); }
+.carte-robot::before { content: ""; position: absolute; left: 0; top: 0; right: 0; height: 2px; background: var(--c); transform: scaleX(0);
+  transform-origin: left; transition: transform .25s ease-out; }
+.carte-robot:hover { background: var(--survol); }
+.carte-robot.choisi { background: #EFF2EE; }
+.carte-robot.choisi::before { transform: scaleX(1); }
+.carte-robot .tete { display: flex; align-items: center; gap: 8px; }
+.carte-robot .id { display: inline-flex; align-items: center; gap: 7px; font: 600 15.5px var(--mono); letter-spacing: -.01em; }
+.carte-robot .id::before { content: ""; width: 10px; height: 10px; background: var(--c); }
+.carte-robot .activite { color: var(--texte); font-size: 13px; margin: 5px 0 9px; min-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.carte-robot dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 8px; margin: 9px 0 0; padding-top: 8px; border-top: 1px solid var(--trait-fin); font-size: 12.5px; }
+.carte-robot dt { color: var(--doux); } .carte-robot dd { margin: 0; text-align: right; font-family: var(--mono); font-size: 12.5px; font-weight: 500;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.carte-robot.maj { animation: maj .7s ease-out; }
+@keyframes maj { from { background: rgba(36,91,98,.09); } }
+
+/* état opérationnel : texte + marqueur carré */
+.badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 500; white-space: nowrap; color: var(--doux); transition: color .3s; }
+.badge::before { content: ""; width: 6px; height: 6px; background: currentColor; flex: none; }
+.b-ok { color: var(--ok); } .b-actif { color: var(--bleu); } .b-cyan { color: var(--petrole); }
+.b-att { color: var(--orange); } .b-ko { color: var(--erreur); font-weight: 600; } .b-neutre { color: var(--doux); }
+.b-ko.vif::before { outline: 2px solid rgba(185,74,66,.22); }
+.b-mouv::before { clip-path: polygon(0 0, 100% 50%, 0 100%); width: 7px; }
+.b-retour::before { clip-path: polygon(100% 0, 0 50%, 100% 100%); width: 7px; }
+.b-att.pause::before { background: none; border-left: 2px solid currentColor; border-right: 2px solid currentColor; width: 6px; height: 7px; }
+.carte-robot .badge { margin-left: auto; }
+
+/* batterie : instrument à segments, seuils de recharge et de reprise */
+.batterie { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 3px 9px; }
+.segs { position: relative; display: grid; grid-template-columns: repeat(20, 1fr); gap: 1.5px; height: 10px; }
+.segs i { background: #E2E5DF; transition: background .4s; }
+.segs i.on.bas { background: var(--erreur); } .segs i.on.moyen { background: var(--bleu); } .segs i.on.haut { background: var(--petrole); }
+.segs i.on.chg { background: var(--ok); }
+.segs .seuil { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--texte); }
+.batterie .pct { font: 500 14px var(--mono); text-align: right; font-variant-numeric: tabular-nums; }
+.batterie .pct small { font-size: 10px; color: var(--doux); }
+.graduation { grid-column: 1; position: relative; height: 14px; font: 400 10.5px var(--mono); color: var(--doux); }
+.graduation span { position: absolute; transform: translateX(-50%); }
+.graduation span:first-child { transform: none; } .graduation span:last-child { transform: translateX(-100%); }
+.graduation .gs { color: var(--doux); }
+
+/* ---------------- missions ---------------- */
+.liste-taches { padding: 0; }
+.tache, .tete-table { display: grid; grid-template-columns: 40px minmax(0, 1fr) 48px 76px 106px; align-items: center; gap: 10px; padding: 0 14px; }
+.tete-table { height: 28px; font-size: 11.5px; color: var(--doux); border-bottom: 1px solid var(--trait); background: var(--fond); flex: none; }
+.tache { height: 38px; border-bottom: 1px solid var(--trait-fin); transition: background .2s; cursor: pointer; position: relative; }
+.tache:hover { background: var(--survol); }
+.tache.choisie { background: #EDF1EE; }
+.tache.choisie::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--petrole); }
+.tache .tid { font: 500 12.5px var(--mono); color: var(--doux); }
+.trajet { display: flex; align-items: baseline; gap: 7px; min-width: 0; font: 500 13.5px var(--mono); }
+.trajet small { font: 400 12px var(--sans); color: var(--doux); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trajet .fleche { color: var(--pale); }
+.prio { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.prio-normale { color: var(--doux); }
+.prio-urgente { color: var(--orange); font-weight: 600; }
+.prio-urgente::before { content: ""; width: 7px; height: 7px; background: var(--orange); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.pastille-robot { display: inline-flex; align-items: center; gap: 6px; font: 500 13px var(--mono); }
+.pastille-robot::before { content: ""; width: 7px; height: 7px; background: var(--c, transparent); border: 1px solid var(--c, var(--trait-fort)); }
+.pastille-robot.vide { color: var(--pale); }
+.tache.active .trajet { font-weight: 600; }
+.tache.active .tid { color: var(--texte); }
+.tache.fini { color: var(--doux); } .tache.fini .trajet { color: var(--doux); }
+.tache.echec .trajet { text-decoration: line-through; text-decoration-color: rgba(185,74,66,.5); }
+.tache.change { animation: change 1.1s ease-out; }
+@keyframes change { from { background: rgba(66,106,133,.14); } }
+/* progression : affectée · en cours · terminée */
+.etat-t { display: grid; gap: 3px; }
+.etat-t .lib { font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+.etapes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; height: 4px; }
+.etapes i { background: #E0E4DD; transition: background .4s; }
+.etapes.n1 i:nth-child(-n+1), .etapes.n2 i:nth-child(-n+2), .etapes.n3 i:nth-child(-n+3) { background: var(--k); }
+.etapes.ko i { background: var(--erreur); opacity: .55; }
+.vide-msg { color: var(--doux); text-align: center; padding: 22px 16px; font-size: 12px; line-height: 1.6; }
+.vide-msg b { display: block; color: var(--texte); font-weight: 500; font-size: 12.5px; }
+.resume-taches { display: flex; gap: 14px; }
+
+/* ---------------- dispatch LLM ---------------- */
+.ia-corps { padding: 14px 16px 10px; display: flex; flex-direction: column; overflow-y: auto; flex: 1; scroll-behavior: smooth; position: relative; }
+.ia-corps > * { position: relative; padding-left: 22px; margin-bottom: 12px; animation: entre .28s ease-out; }
+.ia-corps > *::before { content: ""; position: absolute; left: 5px; top: 18px; bottom: -14px; width: 1px; background: var(--trait); }
+.ia-corps > *:last-child::before { display: none; }
+.ia-corps > *::after { content: ""; position: absolute; left: 1px; top: 5px; width: 9px; height: 9px; background: var(--surface); border: 1px solid var(--k, var(--doux)); }
+@keyframes entre { from { opacity: 0; transform: translateY(5px); } }
+.modele { font: 400 11px var(--mono); color: var(--petrole); }
+/* dossier de décision : une demande, ses étapes */
+.dossier { --k: var(--petrole); }
+.dossier::after { background: var(--petrole) !important; border-color: var(--petrole) !important; }
+.dossier .d-tete { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font: 500 11.5px var(--mono); color: var(--doux); }
+.dossier .d-tete b { color: var(--petrole); font-weight: 600; }
+.chaine { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; margin: 0 0 10px; }
+.chaine span { display: block; padding-top: 5px; border-top: 3px solid #DFE3DC; font: 400 11.5px var(--sans); color: var(--pale);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .3s, border-color .3s; }
+.chaine span.fait { color: var(--doux); border-top-color: var(--ok); }
+.chaine span.encours { color: var(--petrole); font-weight: 600; border-top-color: var(--petrole); animation: clign-b 1.4s ease-in-out infinite; }
+.chaine span.att { color: var(--orange); border-top-color: var(--orange); }
+.chaine span.ko { color: var(--erreur); font-weight: 600; border-top-color: var(--erreur); }
+.chaine span.saute { color: var(--pale); border-top-style: dotted; border-top-color: #CBD1C9; }
+@keyframes clign-b { 50% { border-top-color: rgba(36,91,98,.3); } }
+@keyframes clign { 50% { opacity: .35; } }
+.instr { display: block; padding: 8px 11px; background: var(--fond); border-left: 2px solid var(--texte); font: 400 13.5px/1.5 var(--mono); }
+.instr .qui { display: block; font: 400 11.5px var(--sans); color: var(--doux); margin-bottom: 2px; }
+.interp { margin-top: 9px; }
+.interp .qui { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--petrole); font-weight: 500; margin-bottom: 3px; }
+.interp .texte { color: var(--texte); }
+.interp .meta { margin-top: 6px; font: 400 11.5px var(--mono); color: var(--doux); display: flex; flex-wrap: wrap; }
+.interp .meta span + span::before { content: "·"; margin: 0 7px; color: var(--pale); }
+.interp .meta .corrige { color: var(--orange); }
+.interp .meta .verifie { color: var(--ok); }
+.reflexion { display: inline-flex; gap: 3px; }
+.reflexion i { width: 5px; height: 5px; background: var(--petrole); opacity: .2; animation: pense 1.2s infinite ease-in-out; }
+.reflexion i:nth-child(2) { animation-delay: .2s; } .reflexion i:nth-child(3) { animation-delay: .4s; }
+@keyframes pense { 40% { opacity: 1; } }
+.plan { margin-top: 10px; border: 1px solid var(--trait-fort); background: var(--surface); animation: entre .3s ease-out; }
+.plan-tete { display: flex; align-items: center; gap: 9px; height: 32px; padding: 0 11px; font-size: 12.5px; font-weight: 600;
+  background: var(--surface2); border-bottom: 1px solid var(--trait-fort); }
+.plan-tete .statut-plan { font: 600 11px var(--mono); letter-spacing: .05em; padding: 2px 6px; border: 1px solid currentColor; color: var(--doux); }
+.plan-tete .statut-plan.verifie { color: var(--ok); } .plan-tete .statut-plan.confirme { color: #fff; background: var(--petrole); border-color: var(--petrole); }
+.plan-tete .statut-plan.annule { color: var(--doux); text-decoration: line-through; }
+.plan-tete .statut-plan.alerte { color: var(--orange); }
+.plan-tete .fin { margin-left: auto; font: 400 11px var(--mono); color: var(--doux); }
+.action { display: grid; grid-template-columns: 22px 1fr; gap: 10px; padding: 11px 12px; transition: background .3s; }
+.decision { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 9px; font-size: 14px; }
+.puce-dec { align-self: center; font: 600 13px var(--mono); color: #fff; background: var(--c); padding: 2px 7px; letter-spacing: .02em; }
+.puce-dec.auto { background: none; color: var(--doux); border: 1px solid var(--trait-fort); }
+.decision .verbe { color: var(--doux); }
+.decision .lieu { font: 600 14.5px var(--mono); display: inline-flex; align-items: baseline; gap: 5px; }
+.decision .lieu small { font: 400 12px var(--sans); color: var(--doux); }
+.decision .fl { color: var(--petrole); font-weight: 600; }
+.piste { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 3px; margin-top: 9px; align-items: end; }
+.piste span:not(.det) { padding-top: 4px; border-top: 3px solid #DFE3DC; font: 500 11.5px var(--sans); color: var(--pale); white-space: nowrap; transition: color .3s, border-color .3s; }
+.piste span.fait { color: var(--texte); border-top-color: var(--petrole); }
+.piste.termine span.fait { border-top-color: var(--ok); }
+.piste span.encours { color: var(--petrole); border-top-color: var(--petrole); animation: clign-b 1.4s ease-in-out infinite; }
+.piste .det { padding-left: 10px; font: 500 11.5px var(--mono); color: var(--doux); white-space: nowrap; }
+.piste.termine .det { color: var(--ok); }
+.piste.refuse span:not(.det), .piste.bloque span:not(.det) { border-top-color: rgba(185,74,66,.35); }
+.piste.refuse .det, .piste.bloque .det { color: var(--erreur); font-weight: 600; }
+.piste.annule span:not(.det) { border-top-style: dotted; } .piste.annule .det { text-decoration: line-through; color: var(--pale); }
+.action + .action { border-top: 1px solid var(--trait-fin); }
+.action .num { font: 600 12.5px var(--mono); color: var(--petrole); padding-top: 3px; }
+.action.refuse .num { color: var(--erreur); }
+.action.refuse { background: rgba(185,74,66,.03); }
+.champs { display: grid; grid-template-columns: repeat(4, minmax(0, auto)); gap: 2px 16px; align-items: baseline; margin: 0; }
+.champs dt { font-size: 11.5px; color: var(--doux); }
+.champs dd { margin: 0; font: 500 13.5px var(--mono); white-space: nowrap; display: flex; align-items: center; gap: 5px; }
+.champs dd small { font: 400 11.5px var(--sans); color: var(--doux); }
+.point { width: 8px; height: 8px; display: inline-block; background: var(--c); }
+.motif { margin-top: 7px; padding-left: 9px; border-left: 2px solid var(--trait); font-size: 12.5px; color: var(--doux); }
+.motif b { color: var(--texte); font-weight: 600; }
+.action.refuse .motif { color: var(--erreur); border-left-color: var(--erreur); }
+/* suivi d'exécution d'une action : proposé → accepté → en cours → terminé */
+.suivi { align-self: start; margin-top: 14px; display: inline-flex; align-items: center; gap: 6px; font: 500 11.5px var(--mono); white-space: nowrap;
+  padding: 2px 7px; border: 1px solid var(--trait-fort); color: var(--doux); transition: color .3s, border-color .3s, background .3s; }
+.suivi::before { content: ""; width: 5px; height: 5px; background: currentColor; }
+.suivi.propose { color: var(--doux); }
+.suivi.valide { color: var(--petrole); border-color: rgba(36,91,98,.45); }
+.suivi.accepte { color: var(--petrole); border-color: rgba(36,91,98,.45); }
+.suivi.affecte { color: var(--petrole-f); border-color: var(--petrole); background: rgba(36,91,98,.07); }
+.suivi.execution { color: var(--bleu); border-color: rgba(66,106,133,.45); }
+.suivi.execution::before { animation: clign 1.2s ease-in-out infinite; }
+.suivi.termine { color: var(--ok); border-color: rgba(54,128,106,.45); background: rgba(54,128,106,.05); }
+.suivi.refuse, .suivi.bloque { color: var(--erreur); border-color: rgba(185,74,66,.45); background: rgba(185,74,66,.04); }
+.suivi.annule { color: var(--pale); text-decoration: line-through; }
+.controle { display: flex; align-items: center; gap: 8px; padding: 7px 11px; border-top: 1px solid var(--trait-fin); font-size: 12.5px; color: var(--doux); background: #FCFCFA; }
+.controle::before { content: ""; width: 7px; height: 7px; background: var(--k, var(--doux)); flex: none; }
+.plan-pied { display: flex; gap: 8px; align-items: center; padding: 9px 11px; border-top: 1px solid var(--trait-fort); background: var(--fond); }
+.plan-pied .note { margin-left: auto; font-size: 11px; color: var(--doux); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 32px; padding: 0 14px; border-radius: var(--rayon);
+  border: 1px solid transparent; cursor: pointer; font-weight: 500; font-size: 12.5px; transition: background .15s, color .15s, border-color .15s, box-shadow .15s; white-space: nowrap; }
+.btn-principal { background: var(--petrole); color: #fff; box-shadow: inset 0 -1px 0 rgba(0,0,0,.18); }
+.btn-principal:hover { background: var(--petrole-f); }
+.btn-second { background: var(--surface); border-color: var(--trait-fort); color: var(--texte); }
+.btn-second:hover { border-color: var(--doux); }
+.btn-danger { background: var(--surface); border-color: var(--erreur); color: var(--erreur); }
+.btn-danger:hover, .btn-danger.arme { background: var(--erreur); color: #fff; }
+.btn:disabled { opacity: .45; cursor: default; }
+.evt { --k: var(--doux); display: grid; grid-template-columns: 58px auto 1fr; gap: 9px; align-items: baseline; font-size: 13px; }
+.evt .h { font: 400 11.5px var(--mono); color: var(--doux); font-variant-numeric: tabular-nums; }
+.evt .tag { font: 500 11.5px var(--mono); color: var(--k); }
+.evt.execute { --k: var(--ok); } .evt.erreur { --k: var(--erreur); } .evt.erreur > span:last-child { color: var(--erreur); }
+.evt.avert { --k: var(--orange); } .evt.info { --k: var(--petrole); } .evt.neutre { --k: var(--doux); }
+.ia-corps > .evt::after { background: var(--k); border-color: var(--k); width: 7px; height: 7px; left: 2px; top: 5px; }
+.accueil { --k: var(--petrole); color: var(--doux); font-size: 12.5px; }
+.accueil b { display: block; color: var(--petrole); font-size: 11px; font-weight: 500; margin-bottom: 3px; }
+.accueil .etapes-acc { display: flex; flex-wrap: wrap; gap: 4px 0; margin-top: 7px; font: 400 10.5px var(--mono); color: var(--doux); }
+.accueil .etapes-acc span + span::before { content: "→"; margin: 0 7px; color: var(--pale); }
+.saisie { flex: none; border-top: 1px solid var(--trait); background: var(--fond); padding: 10px 12px 12px; }
+.saisie label { display: flex; justify-content: space-between; font-size: 12px; color: var(--doux); margin-bottom: 6px; }
+.saisie .ligne-cmd { display: flex; gap: 8px; }
+.saisie .invite { display: flex; align-items: center; flex: 1; min-width: 0; height: 40px; border: 1px solid var(--trait-fort); background: var(--surface); border-radius: var(--rayon); transition: border-color .15s, box-shadow .15s; }
+.saisie .invite:focus-within { border-color: var(--petrole); box-shadow: 0 0 0 3px rgba(36,91,98,.08); }
+.saisie .invite::before { content: "›"; font: 500 15px var(--mono); color: var(--petrole); padding: 0 6px 2px 11px; }
+.saisie input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; outline: none; font: 400 13.5px var(--mono); }
+.saisie input::placeholder { color: var(--pale); }
+.saisie .btn { height: 40px; }
+
+/* ---------------- journal ---------------- */
+.filtres { display: flex; gap: 2px; flex-wrap: nowrap; overflow-x: auto; min-width: 0; scrollbar-width: none; }
+.filtres::-webkit-scrollbar { display: none; }
+.filtre { flex: none; height: 26px; padding: 0 8px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--doux);
+  cursor: pointer; font-size: 12.5px; transition: color .15s, border-color .15s; display: inline-flex; align-items: center; gap: 6px; }
+.filtre i { width: 6px; height: 6px; background: var(--k); }
+.filtre b { font: 400 10px var(--mono); color: var(--pale); font-variant-numeric: tabular-nums; }
+.filtre:hover { color: var(--texte); }
+.filtre.actif { color: var(--texte); border-bottom-color: var(--petrole); }
+.console { font: 12.5px/1.6 var(--mono); overflow-y: auto; flex: 1; font-variant-numeric: tabular-nums; }
+.console:empty::before { content: "Journal vide : les nouveaux événements du coordinateur s'afficheront ici."; display: block; padding: 14px; color: var(--doux); font-family: var(--sans); }
+.ligne, .tete-journal { display: grid; grid-template-columns: 9px 66px 76px 150px 44px 44px minmax(0, 1fr); gap: 10px; padding: 3px 14px 3px 12px; white-space: nowrap;
+  border-bottom: 1px solid #EEF0EB; border-left: 2px solid transparent; }
+.tete-journal { height: 26px; align-items: center; padding-top: 0; padding-bottom: 0; font: 400 11.5px var(--sans); color: var(--doux);
+  background: var(--fond); border-bottom: 1px solid var(--trait); flex: none; }
+.tete-journal span:nth-child(2) { text-align: right; }
+.ligne:hover { background: var(--survol); }
+.ligne .nv { align-self: center; width: 8px; height: 8px; border: 1px solid var(--trait-fort); }
+.ligne.n-ok .nv { background: var(--ok); border-color: var(--ok); }
+.ligne.n-avert .nv { background: var(--orange); border-color: var(--orange); }
+.ligne.n-erreur .nv { background: var(--erreur); border-color: var(--erreur); }
+.ligne.c-llm { background: rgba(36,91,98,.045); }
+.ligne.c-llm .ty { color: var(--petrole); }
+.ligne.n-erreur .de { color: var(--erreur); }
+.ligne > span { overflow: hidden; text-overflow: ellipsis; }
+.ligne .t { color: var(--doux); text-align: right; }
+.ligne .cat { display: inline-flex; align-items: center; gap: 6px; color: var(--doux); font-size: 11.5px; }
+.ligne .cat::before { content: ""; width: 6px; height: 6px; background: var(--k); flex: none; }
+.ligne .ty { color: var(--texte); } .ligne .ro { font-weight: 600; } .ligne .ta { color: var(--doux); } .ligne .de { color: var(--doux); }
+.ligne.cle { border-left-color: var(--k); }
+.ligne.cle .ty { font-weight: 600; }
+.ligne.c-alerte { background: rgba(185,74,66,.045); }
+.ligne.c-alerte .ty, .ligne.c-alerte .de { color: var(--erreur); }
+.ligne.nouveau { animation: entre .25s ease-out; }
+.console.f-taches .ligne:not(.c-taches), .console.f-trafic .ligne:not(.c-trafic), .console.f-energie .ligne:not(.c-energie),
+.console.f-alerte .ligne:not(.c-alerte), .console.f-llm .ligne:not(.c-llm), .console.f-systeme .ligne:not(.c-systeme):not(.c-robots) { display: none; }
+
+/* ---------------- commande manuelle ---------------- */
+.manuel .entete { background: repeating-linear-gradient(135deg, transparent 0 6px, rgba(31,39,34,.035) 6px 7px); }
+.manuel .corps { display: flex; flex-direction: column; gap: 7px; padding: 9px 14px 8px; }
+.manuel form { display: grid; gap: 8px; margin: 0; }
+.groupe-tit { display: flex; align-items: center; gap: 8px; font: 500 11px var(--mono); color: var(--doux); letter-spacing: .02em; }
+.groupe-tit::after { content: ""; flex: 1; height: 1px; background: var(--trait-fin); }
+.rang { display: grid; grid-template-columns: 1fr 28px 1fr; align-items: end; gap: 6px; }
+.permuter { height: 32px; border: 1px solid var(--trait); background: var(--surface); color: var(--doux); border-radius: var(--rayon); cursor: pointer; display: grid; place-items: center; transition: color .15s, border-color .15s; }
+.permuter:hover { color: var(--texte); border-color: var(--trait-fort); }
+.champ { display: grid; gap: 4px; min-width: 0; }
+.champ label, .sous-titre { font-size: 12px; color: var(--doux); }
+.champ select { height: 32px; padding: 0 28px 0 9px; border-radius: var(--rayon); border: 1px solid var(--trait-fort); background: var(--surface)
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%236E776F' fill='none' stroke-width='1.4'/%3E%3C/svg%3E") no-repeat right 10px center;
+  appearance: none; outline: none; min-width: 0; text-overflow: ellipsis; font: 400 13px var(--mono); transition: border-color .15s, box-shadow .15s; cursor: pointer; }
+.champ select:hover { border-color: var(--doux); }
+.champ select:focus { border-color: var(--petrole); box-shadow: 0 0 0 3px rgba(36,91,98,.08); }
+.segments { display: inline-flex; border: 1px solid var(--trait-fort); border-radius: var(--rayon); overflow: hidden; }
+.segments label { padding: 0 13px; height: 30px; display: grid; place-items: center; cursor: pointer; color: var(--doux); font-size: 12.5px; transition: background .15s, color .15s; }
+.segments label + label { border-left: 1px solid var(--trait-fort); }
+.segments input { display: none; }
+.segments label:has(input:checked) { background: var(--texte); color: var(--surface); }
+.segments label.urg:has(input:checked) { background: var(--orange); color: #fff; }
+.ligne-actions { display: flex; align-items: end; gap: 10px; }
+.ligne-actions .pousse { margin-left: auto; }
+.danger-note { font-size: 12px; color: var(--erreur); }
+#retour { font: 12px var(--mono); color: var(--doux); min-height: 17px; word-break: break-word; padding-left: 9px; border-left: 2px solid transparent; transition: border-color .3s; }
+#retour.ok { border-left-color: var(--texte); }
+#retour.erreur { color: var(--erreur); border-left-color: var(--erreur); }
+
+/* ---------------- menus d'en-tête ---------------- */
+.menu { position: fixed; top: 56px; right: 14px; width: 380px; max-height: 60vh; overflow: auto; z-index: 20; display: none;
+  border-radius: var(--rayon); border: 1px solid var(--trait-fort); background: var(--surface);
+  box-shadow: 0 10px 30px rgba(32,41,35,.12); animation: ouvre .14s ease-out; }
+.menu.ouvert { display: block; }
+#liste-notifs { padding: 6px 12px; }
+#liste-notifs .evt { padding: 6px 0; border-bottom: 1px solid var(--trait-fin); grid-template-columns: 7px 54px auto 1fr; }
+#liste-notifs .evt::before { content: ""; width: 7px; height: 7px; background: var(--k); align-self: center; }
+.menu label { display: flex; align-items: center; gap: 9px; padding: 7px 12px; color: var(--texte); cursor: pointer; }
+.menu p { color: var(--doux); font-size: 11.5px; margin: 0; padding: 8px 12px 10px; border-top: 1px solid var(--trait-fin); }
+
+@media (max-width: 1600px) { .indicateurs .ind.opt { display: none; } }
+@media (max-width: 1500px) {
+  main { grid-template-columns: minmax(0, 1fr) 450px; }
+  .cartouche { display: none; }
+  .legende { max-width: calc(100% - 32px); }
+  .carte-robot { padding: 10px 11px 11px; }
+  .carte-robot .tete { flex-wrap: wrap; gap: 2px 8px; }
+  .carte-robot .badge { margin-left: 0; font-size: 11.5px; }
+  .graduation { display: none; }
+  .ligne-actions { flex-wrap: wrap; gap: 8px; }
+  .ligne-actions .pousse { margin-left: 0; }
+  .zone-bas .entete .fin { flex: none; }
+  .zone-bas .entete h2 { font-size: 13px; }
+  .filtre b { display: none; }
+  .legende { gap: 4px 12px; padding: 6px 10px; }
+  .legende .titre-leg { display: none; }
+  .zone-carte .fin .aide { display: none; }
+  .entete h2 small { display: none; }
+  .chaine span { font-size: 11px; }
+  .indicateurs { display: none; }
+  .tache, .tete-table { grid-template-columns: 38px minmax(0, 1fr) 46px 72px 104px; }
+}
+@media (max-width: 1280px) {
+  body { overflow: auto; }
+  main { height: auto; grid-template-columns: 1fr; grid-template-rows: 62vh auto auto;
+    grid-template-areas: "carte" "droite" "bas"; }
+  .zone-droite { grid-template-rows: auto auto 560px; }
+  .zone-bas { grid-template-columns: 1fr; }
+  .zone-bas .panneau { height: 320px; }
+  .zone-bas .manuel { height: auto; }
+  .marque small, .mesure.opt { display: none; }
+}
+@media (max-width: 640px) {
+  header { height: 56px; }
+  .marque { padding: 0 10px; border-right: 0; gap: 9px; }
+  .marque h1 { font-size: 15px; }
+  .mesure { display: none; }
+  .mesure.horloge { display: flex; padding: 0 10px; min-width: 0; }
+  .mesure.horloge .lib { display: none; }
+  .mesure.horloge .val { font-size: 14px; }
+  .icones { padding: 0 8px; }
+  main { padding: 10px; gap: 10px; grid-template-rows: 340px auto auto; }
+  .ligne, .tete-journal { grid-template-columns: 9px 56px 112px 42px minmax(0, 1fr); }
+  .tete-journal span:nth-child(3), .tete-journal span:nth-child(6) { display: none; }
+  .ligne .cat, .ligne .ta { display: none; }
+  .champs { grid-template-columns: repeat(2, minmax(0, auto)); }
+  .piste { grid-template-columns: repeat(4, minmax(0, 1fr)); } .piste .det { grid-column: 1 / -1; padding-left: 0; }
+  .chaine { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 6px; }
+  .zone-carte .fin .aide { display: none; }
+  .legende, .axes-glyphe { display: none; }
+  .tache, .tete-table { grid-template-columns: 34px minmax(0, 1fr) 40px 92px; }
+  .tache > :nth-child(4), .tete-table > :nth-child(4) { display: none; }
+  .flotte { grid-template-columns: 1fr; grid-auto-flow: row; }
+  .carte-robot + .carte-robot { border-left: 0; border-top: 1px solid var(--trait); }
+  .rang { grid-template-columns: 1fr; } .permuter { display: none; }
+  .ligne-actions { flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* =====================================================================
+   DESIGN SYSTEM v2 — finition « produit industriel »
+   Surcouche de présentation uniquement : jetons, composants, profondeur,
+   micro-interactions. Aucune règle ne touche aux données ni à la logique.
+   ===================================================================== */
+:root {
+  --fond: #ECEEEA; --surface: #FFFFFF; --surface2: #F4F5F2; --papier: #F7F8F5; --survol: #F6F7F4;
+  --texte: #101915; --doux: #56605B; --pale: #89928D;
+  --trait: #E0E4DE; --trait-fin: #ECEFEA; --trait-fort: #CBD2CA;
+  --petrole: #0F5E62; --petrole-f: #0A4A4E; --bleu: #3A6896; --orange: #CF7A2E; --ok: #2C8862; --erreur: #C0443B;
+  --accent-doux: rgba(15,94,98,.08);
+  --sans: "Inter", "IBM Plex Sans", "Noto Sans", system-ui, sans-serif;
+  --mono: "Geist Mono", "IBM Plex Mono", ui-monospace, monospace;
+  --rayon: 10px; --rayon-s: 6px;
+  --ombre: 0 1px 2px rgba(16,25,21,.04), 0 4px 14px -6px rgba(16,25,21,.08);
+  --ombre-haute: 0 2px 4px rgba(16,25,21,.05), 0 14px 34px -10px rgba(16,25,21,.18);
+  --ease: cubic-bezier(.2,.7,.2,1);
+}
+body { font-feature-settings: "cv11", "ss01", "ss03"; letter-spacing: -.003em;
+  background: var(--fond) radial-gradient(1200px 500px at 30% -10%, #F6F7F4 0, transparent 70%) no-repeat; }
+::-webkit-scrollbar-thumb { background: #D3D8D2; border: 2px solid transparent; background-clip: padding-box; border-radius: 8px; }
+:focus-visible { outline: 2px solid rgba(15,94,98,.5); outline-offset: 2px; border-radius: 4px; }
+
+/* ---------- en-tête ---------- */
+header { height: 64px; background: rgba(255,255,255,.92); border-bottom: 1px solid var(--trait); box-shadow: 0 1px 0 rgba(16,25,21,.02); }
+.marque { padding: 0 26px 0 20px; gap: 12px; border-right: 1px solid var(--trait-fin); }
+.marque svg { border-radius: 9px; background: #F1F4F2; }
+.marque h1 { font-size: 16.5px; font-weight: 500; letter-spacing: -.02em; }
+.marque h1 b { font-weight: 700; color: var(--texte); }
+.marque small { font-size: 11.5px; margin-top: 4px; color: var(--doux); letter-spacing: 0; }
+.marque small span { color: var(--petrole); font-weight: 500; }
+.indicateurs { gap: 0; padding: 0 8px; }
+.ind { padding: 0 20px; gap: 3px; position: relative; }
+.ind + .ind::before { content: ""; position: absolute; left: 0; top: 4px; bottom: 4px; width: 1px; background: var(--trait-fin); }
+.ind .lib, .mesure .lib { font: 500 10.5px var(--sans); text-transform: uppercase; letter-spacing: .07em; color: var(--pale); }
+.ind .val { font: 600 17px var(--mono); letter-spacing: -.02em; gap: 6px; }
+.ind .val small { font: 500 11.5px var(--sans); letter-spacing: 0; }
+.mesure { border-left: 1px solid var(--trait-fin); padding: 0 18px; gap: 4px; }
+.mesure .val { font: 500 12.5px var(--sans); gap: 7px; }
+.mesure:not(.horloge) .val { padding: 3px 9px 3px 7px; border-radius: 999px; background: var(--surface2); border: 1px solid var(--trait-fin); }
+.mesure.horloge .val { font: 600 19px var(--mono); letter-spacing: -.03em; }
+.led { width: 7px; height: 7px; border-radius: 50%; position: relative; }
+.led.ok { background: var(--ok); box-shadow: 0 0 0 3px rgba(44,136,98,.16); }
+.led.ok::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 1px solid var(--ok); animation: onde 2.6s var(--ease) infinite; }
+.led.att { background: var(--orange); box-shadow: 0 0 0 3px rgba(207,122,46,.16); }
+.led.ko { background: var(--erreur); box-shadow: 0 0 0 3px rgba(192,68,59,.16); }
+@keyframes onde { 0% { transform: scale(.6); opacity: .7; } 70%, 100% { transform: scale(1.9); opacity: 0; } }
+.icones { border-left: 1px solid var(--trait-fin); gap: 4px; }
+.icone-btn { border-radius: 8px; width: 36px; height: 36px; }
+.icone-btn:hover { background: var(--surface2); }
+.compteur { border-radius: 999px; top: 4px; right: 3px; box-shadow: 0 0 0 2px #fff; }
+
+/* ---------- disposition et panneaux ---------- */
+main { height: calc(100vh - 64px); gap: 14px; padding: 14px; }
+.zone-bas, .zone-droite { gap: 14px; }
+.panneau { border-radius: var(--rayon); border-color: var(--trait); box-shadow: var(--ombre); overflow: hidden;
+  animation: monte .45s var(--ease) backwards; transition: box-shadow .25s var(--ease), border-color .25s; }
+.zone-carte { animation-delay: .02s; } .zone-droite .panneau:nth-child(1) { animation-delay: .08s; }
+.zone-droite .panneau:nth-child(2) { animation-delay: .13s; } .zone-droite .panneau:nth-child(3) { animation-delay: .18s; }
+.zone-bas .panneau:nth-child(1) { animation-delay: .22s; } .zone-bas .panneau:nth-child(2) { animation-delay: .26s; }
+@keyframes monte { from { transform: translateY(5px); } }
+.entete { height: 48px; padding: 0 16px; gap: 10px; border-bottom-color: var(--trait-fin); background: linear-gradient(#FFFFFF, #FCFCFB); }
+.entete .ico { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; flex: none;
+  color: var(--petrole); background: var(--accent-doux); box-shadow: inset 0 0 0 1px rgba(15,94,98,.1); }
+.entete .no { order: 9; border: 0; padding: 0; font: 500 10.5px var(--mono); color: var(--pale); margin-left: 2px; }
+.entete .fin { order: 10; }
+.entete h2 { font-size: 14.5px; font-weight: 600; letter-spacing: -.012em; }
+.entete h2 small { color: var(--pale); font-weight: 400; }
+.etiquette-num { font: 400 11.5px var(--sans); color: var(--pale); }
+.marque-src { border-radius: 5px; font: 600 10px var(--mono); padding: 3px 6px; letter-spacing: .06em; border: 0; }
+.src-llm { background: var(--accent-doux); color: var(--petrole); box-shadow: inset 0 0 0 1px rgba(15,94,98,.18); }
+.src-man { background: var(--surface2); color: var(--texte); box-shadow: inset 0 0 0 1px var(--trait-fort); }
+.modele { font: 500 11.5px var(--mono); color: var(--doux); }
+
+/* ---------- espace de travail ---------- */
+.zone-carte .corps { background: var(--papier); }
+.cadre-repere { display: none; }
+.outils, .legende, .cartouche, .calques { border-radius: 10px; border-color: var(--trait); box-shadow: var(--ombre-haute); background: rgba(255,255,255,.94); }
+.outils { overflow: hidden; }
+.outils button { width: 34px; height: 34px; transition: background .15s, color .15s; }
+.outils button.actif { color: #fff; background: var(--petrole); }
+.outils .sep { height: 1px; background: var(--trait); border: 0; }
+.outils .zoom-val { font: 600 10px var(--mono); }
+.legende { padding: 8px 14px; gap: 6px 18px; font-size: 12px; color: var(--doux); }
+.cartouche { overflow: hidden; font-size: 11.5px; }
+.cartouche > div { padding: 6px 11px; }
+.calques { padding: 6px; }
+.calques label { border-radius: 6px; }
+.calques h3, .menu h3 { font: 600 10.5px var(--sans); text-transform: uppercase; letter-spacing: .07em; color: var(--pale); border-bottom: 0; padding: 8px 10px 6px; }
+.bulle { border-radius: 10px; border-color: var(--trait); box-shadow: var(--ombre-haute); padding: 10px 12px; }
+.bulle .b-t { font-family: var(--sans); font-weight: 700; }
+.axes-glyphe { opacity: .8; }
+
+/* ---------- flotte : cartes robot ---------- */
+.flotte { gap: 10px; padding: 12px; background: var(--surface2); }
+.carte-robot { border: 1px solid var(--trait); border-radius: 9px; background: var(--surface); padding: 12px 13px 12px;
+  box-shadow: 0 1px 2px rgba(16,25,21,.03); overflow: hidden;
+  transition: border-color .2s, box-shadow .25s var(--ease), transform .25s var(--ease), background .2s; }
+.carte-robot + .carte-robot { border-left: 1px solid var(--trait); }
+.carte-robot:hover { background: var(--surface); border-color: var(--trait-fort); box-shadow: var(--ombre); transform: translateY(-1px); }
+.carte-robot.choisi { background: var(--surface); border-color: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 14%, transparent), var(--ombre); }
+.carte-robot::before { height: 3px; }
+.carte-robot .id { font: 700 15px var(--mono); letter-spacing: -.01em; }
+.carte-robot .id::before { width: 9px; height: 9px; border-radius: 3px; }
+.carte-robot .activite { color: var(--doux); font-size: 12.5px; margin: 6px 0 10px; }
+.carte-robot dl { border-top-color: var(--trait-fin); }
+.carte-robot dd { font-weight: 600; }
+
+/* tags d'état : teinte douce + point */
+.badge { padding: 2px 8px 2px 7px; border-radius: 6px; font-weight: 600; font-size: 11.5px;
+  background: color-mix(in srgb, currentColor 9%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 16%, transparent); }
+.badge::before { border-radius: 50%; }
+.b-mouv::before, .b-retour::before { border-radius: 0; }
+.b-att.pause::before { border-radius: 0; }
+.b-ko.vif::before { outline: 0; animation: alerte 1.6s ease-in-out infinite; }
+@keyframes alerte { 50% { opacity: .35; } }
+.resume-taches { gap: 6px; }
+
+/* batterie */
+.segs { gap: 2px; height: 10px; }
+.segs i { border-radius: 2px; background: #E5E8E3; }
+.segs .seuil { width: 1.5px; background: var(--texte); opacity: .55; border-radius: 1px; }
+.batterie .pct { font: 700 15px var(--mono); letter-spacing: -.02em; }
+
+/* ---------- missions ---------- */
+.tete-table, .tete-journal { background: var(--surface2); border-bottom-color: var(--trait-fin);
+  font: 600 10.5px var(--sans) !important; text-transform: uppercase; letter-spacing: .06em; color: var(--pale); }
+.tache { border-bottom-color: var(--trait-fin); transition: background .2s; }
+.tache.choisie { background: var(--accent-doux); }
+.tache.choisie::before { width: 3px; border-radius: 0 3px 3px 0; }
+.tache .tid { font-weight: 600; }
+.pastille-robot::before { border-radius: 3px; }
+.etapes { gap: 3px; } .etapes i { border-radius: 2px; }
+.vide-msg b { font-weight: 600; }
+
+/* ---------- dispatch LLM ---------- */
+.ia-corps { padding: 16px 16px 10px; background: linear-gradient(var(--surface), var(--surface2) 140%); }
+.ia-corps > *::after { border-radius: 50%; }
+.dossier .d-tete { font-family: var(--sans); font-size: 11.5px; }
+.dossier .d-tete b { font: 700 11px var(--mono); letter-spacing: .06em; }
+.chaine { gap: 4px; }
+.chaine span { border-top-width: 3px; border-radius: 2px 2px 0 0; font-weight: 500; }
+.instr { border-radius: 8px; border-left: 0; background: var(--surface2); box-shadow: inset 0 0 0 1px var(--trait-fin); padding: 10px 12px; font-family: var(--sans); font-size: 14px; }
+.instr .qui { font: 600 10.5px var(--sans); text-transform: uppercase; letter-spacing: .06em; color: var(--pale); margin-bottom: 3px; }
+.interp .qui { font-weight: 600; }
+.interp .texte { line-height: 1.55; }
+.reflexion i { border-radius: 50%; }
+.plan { border-radius: 10px; border-color: var(--trait); box-shadow: var(--ombre); overflow: hidden; background: var(--surface); }
+.plan-tete { height: 38px; background: var(--surface2); border-bottom-color: var(--trait-fin); font-size: 13px; }
+.plan-tete .statut-plan { border-radius: 5px; border: 0; padding: 3px 7px; background: var(--surface); box-shadow: inset 0 0 0 1px currentColor; }
+.plan-tete .statut-plan.confirme { box-shadow: none; }
+.action { padding: 13px 14px; }
+.puce-dec { border-radius: 5px; padding: 3px 8px; box-shadow: inset 0 -1px 0 rgba(0,0,0,.15); }
+.motif { border-left: 0; padding: 7px 10px; border-radius: 7px; background: var(--surface2); color: var(--doux); }
+.motif b { color: var(--petrole); }
+.action.refuse .motif { background: rgba(192,68,59,.06); }
+.action.refuse .motif b { color: var(--erreur); }
+.piste span:not(.det) { border-radius: 2px 2px 0 0; }
+.controle { background: var(--surface); padding: 9px 14px; }
+.controle::before { border-radius: 50%; }
+.plan-pied { background: var(--surface2); border-top-color: var(--trait-fin); padding: 10px 14px; }
+.evt .tag { font-family: var(--sans); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+.accueil b { font-size: 12px; font-weight: 600; }
+.accueil .etapes-acc { font-family: var(--sans); font-size: 11.5px; }
+.saisie { background: var(--surface); border-top-color: var(--trait-fin); padding: 12px 14px 14px; }
+.saisie .invite { height: 42px; border-radius: 9px; border-color: var(--trait-fort); background: var(--surface2); transition: border-color .2s, box-shadow .2s, background .2s; }
+.saisie .invite:focus-within { background: var(--surface); border-color: var(--petrole); box-shadow: 0 0 0 4px rgba(15,94,98,.1); }
+.saisie input { font-family: var(--sans); font-size: 14px; }
+.saisie .btn { height: 42px; border-radius: 9px; padding: 0 18px; }
+
+/* ---------- boutons et champs ---------- */
+.btn { border-radius: 7px; height: 34px; font-weight: 600; font-size: 13px; letter-spacing: -.005em;
+  transition: background .15s, color .15s, border-color .15s, box-shadow .2s, transform .1s; }
+.btn:active:not(:disabled) { transform: translateY(1px) scale(.99); }
+.btn-principal { background: var(--petrole); box-shadow: 0 1px 2px rgba(10,74,78,.3), inset 0 1px 0 rgba(255,255,255,.12); }
+.btn-principal:hover { background: var(--petrole-f); box-shadow: 0 4px 12px -4px rgba(10,74,78,.5), inset 0 1px 0 rgba(255,255,255,.12); }
+.btn-second { box-shadow: 0 1px 2px rgba(16,25,21,.05); }
+.btn-second:hover { background: var(--surface2); border-color: var(--trait-fort); }
+.btn-danger { border-color: rgba(192,68,59,.5); }
+.champ select { border-radius: 7px; height: 34px; border-color: var(--trait-fort); background-color: var(--surface); font-family: var(--sans); font-size: 13px; }
+.champ select:focus { box-shadow: 0 0 0 4px rgba(15,94,98,.1); }
+.segments { border-radius: 7px; padding: 2px; gap: 2px; background: var(--surface2); border-color: var(--trait); }
+.segments label { height: 28px; border-radius: 5px; border: 0 !important; }
+.segments label:has(input:checked) { background: var(--surface); color: var(--texte); box-shadow: 0 1px 3px rgba(16,25,21,.12); font-weight: 600; }
+.segments label.urg:has(input:checked) { background: var(--orange); color: #fff; }
+.permuter { border-radius: 7px; height: 34px; }
+.groupe-tit { font: 600 10.5px var(--sans); letter-spacing: .07em; color: var(--pale); }
+.manuel .entete { background: linear-gradient(#FFFFFF, #FCFCFB); }
+.manuel .corps { padding: 10px 16px 6px; gap: 6px; }
+
+/* ---------- journal ---------- */
+.filtres { gap: 2px; padding: 2px; background: var(--surface2); border-radius: 8px; flex: 1 1 auto; min-width: 0; margin-left: 6px; }
+.zone-bas .entete .fin { flex: none; }
+.filtre { height: 26px; border-radius: 6px; border-bottom: 0; padding: 0 9px; font-weight: 500; transition: background .15s, color .15s, box-shadow .15s; }
+.filtre i { border-radius: 50%; }
+.filtre.actif { background: var(--surface); color: var(--texte); box-shadow: 0 1px 3px rgba(16,25,21,.1); }
+#vider { border-radius: 7px; }
+.console { font-family: var(--mono); font-size: 12.5px; }
+.ligne { border-bottom-color: #F0F2EE; }
+.ligne .nv { border-radius: 50%; }
+.ligne .cat::before { border-radius: 50%; }
+.ligne.c-llm { background: rgba(15,94,98,.04); }
+
+/* ---------- menus ---------- */
+.menu { border-radius: 12px; border-color: var(--trait); box-shadow: var(--ombre-haute); top: 60px; padding: 4px; }
+.menu label { border-radius: 7px; } .menu label:hover { background: var(--surface2); }
+
+@media (max-width: 1500px) { .flotte { padding: 10px; gap: 8px; } .ind { padding: 0 14px; }
+  .zone-droite { grid-template-rows: auto minmax(130px, 1fr) minmax(250px, 1.3fr); } }
+@media (max-height: 820px) and (min-width: 1281px) {
+  .carte-robot dl { display: none; } .carte-robot .activite { margin-bottom: 7px; } .entete { height: 44px; } }
+@media (max-width: 1280px) { main { height: auto; } }
+@media (max-width: 640px) { header { height: 56px; } main { padding: 10px; gap: 10px; } .entete .no { display: none; }
+  .marque { flex: 1 1 auto; min-width: 0; } .marque h1 { font-size: 15px; } .mesure.horloge .val { font-size: 15px; } .mesure.horloge { padding: 0 10px; } }
+.reduit .panneau { animation: none; }
+.filtre { padding: 0 7px; gap: 5px; }
+.filtres { margin-left: 2px; }
+.carte-robot .activite { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  line-height: 1.3; min-height: 2.6em; margin: 6px 0 9px; }
+.ligne { align-items: start; }
+.ligne .de { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.chaine span { white-space: normal; text-overflow: clip; line-height: 1.25; }
+.carte-robot dl { grid-template-columns: auto minmax(0, 1fr); column-gap: 6px; }
+.carte-robot dd { white-space: normal; overflow: visible; text-overflow: clip; font-size: 12px; letter-spacing: -.01em; }
+@media (max-width: 1500px) { .trajet small { display: none; }
+  .zone-bas .panneau:first-child .entete { flex-wrap: wrap; height: auto; padding-top: 8px; padding-bottom: 8px; row-gap: 8px; }
+  .zone-bas .panneau:first-child .filtres { order: 20; flex: 1 0 100%; margin-left: 0; } }
+.piste { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; row-gap: 5px; }
+.piste .det { grid-column: 1 / -1; padding-left: 0 !important; overflow: hidden; text-overflow: ellipsis; }
+.modele { white-space: nowrap; }
+.entete .fin { min-width: 0; }
+</style>
+</head>
+<body>
+<header>
+  <div class="marque">
+    <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+      
+      <rect x="8" y="11" width="20" height="14" rx="3" fill="#0F5E62"/>
+      <rect x="11.5" y="14" width="8" height="8" fill="#FAFAF7" opacity=".28"/>
+      <path d="M20.5 14.2 24.6 18l-4.1 3.8" fill="none" stroke="#FAFAF7" stroke-width="1.6" stroke-linecap="square"/>
+      <circle cx="28" cy="11" r="3.2" fill="#CF7A2E" stroke="#F1F4F2" stroke-width="1.6"/>
+    </svg>
+    <div><h1>Fleet <b>Command</b></h1><small>LLM Multi-Robot Coordination System <span>· PEC</span></small></div>
+  </div>
+  <div class="indicateurs" aria-label="Synthèse de la flotte">
+    <div class="ind"><span class="lib">Flotte</span><span class="val" id="ind-flotte">—</span></div>
+    <div class="ind opt"><span class="lib">Batterie moyenne</span><span class="val" id="ind-batt">—</span></div>
+    <div class="ind opt"><span class="lib">Distance mini entre robots</span><span class="val" id="ind-dmin">—</span></div>
+  </div>
+  <div class="etats">
+    <div class="mesure" title="Coordinateur"><span class="lib">Système</span><span class="val"><span class="led" id="led-systeme"></span><span id="txt-systeme">—</span></span></div>
+    <div class="mesure opt" title="Flux temps réel du dashboard"><span class="lib">Liaison</span><span class="val"><span class="led" id="led-liaison"></span><span id="connexion">connexion…</span></span></div>
+    <div class="mesure horloge" title="Temps simulé"><span class="lib" id="txt-simu">Simulation</span><span class="val"><span class="led" id="led-simu"></span><span id="temps">t = –</span></span></div>
+    <div class="icones">
+      <button class="icone-btn" id="btn-notifs" title="Alertes" aria-label="Alertes">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 8 2.5 8h-17S6 15 6 9z"/><path d="M10 20.5h4"/></svg>
+        <span class="compteur" id="nb-notifs">0</span>
+      </button>
+      <button class="icone-btn" id="btn-reglages" title="Réglages" aria-label="Réglages">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><rect x="14" y="5" width="4" height="4"/><rect x="8" y="15" width="4" height="4"/></svg>
+      </button>
+    </div>
+  </div>
+</header>
+
+<div class="menu" id="menu-notifs"><h3>Alertes récentes</h3><div id="liste-notifs"><div class="vide-msg">Aucune alerte</div></div></div>
+<div class="menu" id="menu-reglages">
+  <h3>Affichage</h3>
+  <label><input type="checkbox" id="opt-anim" checked> Animations</label>
+  <label><input type="checkbox" id="opt-suivre" checked> Journal : suivre les nouvelles lignes</label>
+  <p>Les calques de l'espace de travail se règlent avec le bouton calques, à droite du plan. Seuils de batterie : <span id="seuils">—</span>.</p>
+</div>
+
+<main>
+  <!-- ======== 01 ESPACE DE TRAVAIL ======== -->
+  <section class="panneau zone-carte">
+    <div class="entete">
+      <span class="ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 3v18"/><circle cx="15" cy="15" r="2"/></svg></span><span class="no">01</span><h2>Espace de travail <small>· cellule en direct</small></h2>
+      <div class="fin"><span class="etiquette-num aide">molette : zoom · glisser : déplacer · clic : sélectionner · Échap : désélectionner</span></div>
+    </div>
+    <div class="corps" id="plan">
+      <svg id="svg" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"></svg>
+      <span class="cadre-repere hg"></span><span class="cadre-repere hd"></span><span class="cadre-repere bg"></span><span class="cadre-repere bd"></span>
+      <svg class="axes-glyphe" width="64" height="64" viewBox="0 0 64 64" aria-label="Axes du repère carte">
+        <path d="M6 6h36M6 6v36" stroke="#1F2722" stroke-width="1.2"/><path d="M42 3l6 3-6 3zM3 42l3 6 3-6z" fill="#1F2722"/>
+        <text x="50" y="9.5" font-family="IBM Plex Mono, monospace" font-size="10" fill="#1F2722">y</text>
+        <text x="3" y="60" font-family="IBM Plex Mono, monospace" font-size="10" fill="#1F2722">x</text>
+        <rect x="4" y="4" width="4" height="4" fill="#CF7330"/>
+      </svg>
+      <div class="outils">
+        <button id="z-plus" title="Zoom avant"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button id="z-moins" title="Zoom arrière"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h14"/></svg></button>
+        <div class="zoom-val" id="zoom-val">100 %</div>
+        <button id="z-ajuster" title="Ajuster à l'espace de travail"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><rect x="9" y="9" width="6" height="6"/></svg></button>
+        <button id="z-suivre" title="Suivre le robot sélectionné"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="6.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><rect x="10.5" y="10.5" width="3" height="3" fill="currentColor"/></svg></button>
+        <div class="sep"></div>
+        <button id="b-calques" title="Calques"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter"><path d="M12 4 3 8.5l9 4.5 9-4.5z"/><path d="m3 13 9 4.5 9-4.5M3 17.5 12 22l9-4.5"/></svg></button>
+      </div>
+      <div class="calques" id="calques">
+        <h3>Calques</h3>
+        <label><input type="checkbox" data-calque="grille" checked> Grille et cotes (1 m / 5 m)</label>
+        <label><input type="checkbox" data-calque="axes" checked> Axes d'entrée des postes</label>
+        <label><input type="checkbox" data-calque="noms" checked> Noms et réservations des postes</label>
+        <label><input type="checkbox" data-calque="chemins" checked> Chemins planifiés (Nav2)</label>
+        <label><input type="checkbox" data-calque="traces" checked> Trajectoires parcourues</label>
+        <label><input type="checkbox" data-calque="buts" checked> Destinations</label>
+        <label><input type="checkbox" data-calque="secu"> Distance de sécurité (1,8 m)</label>
+        <label><input type="checkbox" data-calque="legende" checked> Nomenclature</label>
+      </div>
+      <div id="c-legende"><div class="legende" id="legende"><span class="titre-leg">Nomenclature <small>1 case = 1 m</small></span></div></div>
+      <div class="cartouche" id="cartouche"></div>
+      <div class="bulle" id="bulle"></div>
+    </div>
+  </section>
+
+  <!-- ======== COLONNE DROITE ======== -->
+  <div class="zone-droite">
+    <section class="panneau">
+      <div class="entete"><span class="ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="10" rx="2"/><path d="M8 17v2M16 17v2M9 12h.01M15 12h.01M12 4v3"/></svg></span><span class="no">02</span><h2>Flotte <small id="sous-flotte"></small></h2><div class="fin"><span class="etiquette-num">clic : sélectionner · double-clic : suivre</span></div></div>
+      <div class="flotte" id="flotte"></div>
+    </section>
+
+    <section class="panneau">
+      <div class="entete"><span class="ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h6a4 4 0 0 0 0-8h-4a4 4 0 0 1 0-8h6"/></svg></span><span class="no">03</span><h2>Missions <small>· transports de palettes</small></h2><div class="fin resume-taches" id="resume-taches"></div></div>
+      <div class="tete-table"><span>ID</span><span>Trajet</span><span>Robot</span><span>Priorité</span><span>État</span></div>
+      <div class="corps liste-taches" id="taches"></div>
+    </section>
+
+    <section class="panneau">
+      <div class="entete">
+        <span class="ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg></span><span class="no">04</span><h2>Dispatch <small>· commande en langage naturel</small></h2>
+        <div class="fin"><span class="modele" id="modele">modèle —</span><span class="marque-src src-llm">LLM</span></div>
+      </div>
+      <div class="ia-corps" id="chat-messages">
+        <div class="accueil"><b>Coordinateur LLM</b>Décrivez le travail en langage courant. Le LLM le traduit en ordres et choisit les robots ; le vérificateur du coordinateur contrôle les conflits ; rien n'est envoyé aux robots avant votre confirmation.
+          <div class="etapes-acc"><span>commande</span><span>interprétation</span><span>choix du robot</span><span>contraintes</span><span>affectation</span><span>exécution</span></div></div>
+      </div>
+      <form class="saisie" id="chat-form">
+        <label for="chat-texte"><span>Commande en langage naturel</span><span class="etiquette-num">Entrée pour envoyer</span></label>
+        <div class="ligne-cmd">
+          <div class="invite"><input id="chat-texte" placeholder="amène la palette du stock 2 au quai 1, c'est urgent" autocomplete="off"></div>
+          <button class="btn btn-principal" type="submit">Interpréter</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <!-- ======== BAS : JOURNAL + COMMANDE MANUELLE ======== -->
+  <div class="zone-bas">
+    <section class="panneau">
+      <div class="entete">
+        <span class="ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14M5 12h14M5 18h9"/><circle cx="19" cy="18" r="1"/></svg></span><span class="no">05</span><h2>Journal <small>· coordinateur</small></h2>
+        <div class="filtres" id="filtres">
+          <button class="filtre actif" data-f="">Tout <b data-n=""></b></button>
+          <button class="filtre" data-f="taches" style="--k:#426A85"><i></i>Tâches <b data-n="taches"></b></button>
+          <button class="filtre" data-f="trafic" style="--k:#CF7330"><i></i>Trafic <b data-n="trafic"></b></button>
+          <button class="filtre" data-f="energie" style="--k:#36806A"><i></i>Énergie <b data-n="energie"></b></button>
+          <button class="filtre" data-f="alerte" style="--k:#B94A42"><i></i>Alertes <b data-n="alerte"></b></button>
+          <button class="filtre" data-f="llm" style="--k:#245B62"><i></i>LLM <b data-n="llm"></b></button>
+          <button class="filtre" data-f="systeme" style="--k:#9AA29B" title="événements des robots et du système"><i></i>Système <b data-n="systeme"></b></button>
+        </div>
+        <div class="fin"><button class="btn btn-second" id="vider" style="height:26px;padding:0 10px;font-size:11.5px">Effacer</button></div>
+      </div>
+      <div class="tete-journal" aria-hidden="true"><span></span><span>t sim.</span><span>catégorie</span><span>événement</span><span>robot</span><span>tâche</span><span>détails</span></div>
+      <div class="console" id="journal"></div>
+    </section>
+
+    <section class="panneau manuel">
+      <div class="entete"><span class="ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h10M18 8h2M4 16h4M12 16h8"/><circle cx="16" cy="8" r="2"/><circle cx="10" cy="16" r="2"/></svg></span><span class="no">06</span><h2>Commande manuelle</h2><div class="fin"><span class="etiquette-num">hors LLM</span><span class="marque-src src-man">MAN</span></div></div>
+      <div class="corps">
+        <form id="f-transport">
+          <div class="rang">
+            <div class="champ"><label for="source">Origine</label><select id="source"></select></div>
+            <button type="button" class="permuter" id="permuter" title="Inverser origine et destination" aria-label="Inverser origine et destination">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg></button>
+            <div class="champ"><label for="destination">Destination</label><select id="destination"></select></div>
+          </div>
+          <div class="ligne-actions">
+            <div class="champ"><span class="sous-titre">Priorité</span>
+              <div class="segments" role="radiogroup" aria-label="Priorité">
+                <label><input type="radio" name="prio" value="normale" checked><span>Normale</span></label>
+                <label class="urg"><input type="radio" name="prio" value="urgente"><span>Urgente</span></label>
+              </div>
+            </div>
+            <div class="champ" style="min-width:118px"><label for="robot-choix">Robot</label><select id="robot-choix"></select></div>
+            <select id="priorite" hidden><option>normale</option><option>urgente</option></select>
+            <button class="btn btn-principal pousse" type="submit">Transporter</button>
+          </div>
+        </form>
+        <form id="f-evacuer">
+          <div class="groupe-tit">SÉCURITÉ</div>
+          <div class="ligne-actions">
+            <div class="champ" style="flex:1"><label for="robot-evac">Retirer un robot de la cellule <span class="danger-note">· panne ou coincé, irréversible</span></label><select id="robot-evac"></select></div>
+            <button type="submit" class="btn btn-danger" id="b-evac">Évacuer</button>
+          </div>
+        </form>
+        <div id="retour"></div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+/* =====================================================================
+   Données : /api/cellule (une fois), /api/flux (SSE, 5 Hz), /api/chat, /api/plan, /api/ordre.
+   ===================================================================== */
+const NS = 'http://www.w3.org/2000/svg';
+const MARGE = 2;
+const L_ROBOT = .95, W_ROBOT = .65;          // emprise réelle du LMR (m)
+let cellule = null, svg = null, vueInit = null, vue = null;
+let dernier = {robots: {}, etat: null, chemins: {}};
+let choisi = null, tacheChoisie = null, suivre = false;
+const traces = {}, angles = {}, elRobots = {};
+const etatsTaches = {};
+let tPrec = null, tPrecMur = 0;
+
+// Couleurs d'identité des robots : distinctes des couleurs d'état (vert, orange, rouge)
+const COULEURS = {r1: '#2E6386', r2: '#3B4340', r3: '#7A5284'};
+const couleur = n => COULEURS[n] || `hsl(${(parseInt(n.replace(/\D/g, '')) || 0) * 67 % 360} 28% 38%)`;
+
+const STATUTS = {
+  libre: 'Disponible', occupe: 'En mission', retour: 'Retour', vers_borne: 'Vers borne', attente_borne: 'Attente borne',
+  charge: 'En charge', panne: 'Panne', coince: 'Coincé', hors_service: 'Hors service',
+};
+const ACTIVITES = {
+  repos: 'Au repos', deplacement: 'En déplacement', accostage: 'Accostage sous support', sortie: 'Sortie du support',
+  cede: 'Cède le passage', attente: 'Nouvelle tentative Nav2', bloque: 'Bloqué (Nav2 en échec)',
+  arret_securite: 'Arrêt de sécurité lidar', degagement: 'Dégagement', charge: 'En charge', panne: 'Panne', inconnu: '—',
+  levage: 'Levage', pose: 'Pose',
+};
+const ETATS_TACHE = {
+  attente: ['En attente', 'var(--orange)', 0], affectee: ['Affectée', 'var(--petrole)', 1], en_cours: ['En cours', 'var(--bleu)', 2],
+  terminee: ['Terminée', 'var(--ok)', 3], refusee: ['Refusée', 'var(--erreur)', -1], bloquee: ['Bloquée', 'var(--erreur)', -1],
+};
+// État opérationnel unique (fiche robot, anneau sur le plan) déduit du statut du coordinateur et de l'état de l'agent
+function etatOp(c, a) {
+  const st = c ? c.statut : '', et = (a && a.etat) || (c && c.etat) || '';
+  const v = Math.abs((a && a.v) || 0);
+  if (['panne', 'hors_service'].includes(st) || et === 'panne') return {k: 'defaut', lib: st === 'hors_service' ? 'Hors service' : 'Défaut', cls: 'b-ko vif'};
+  if (st === 'coince' || et === 'bloque') return {k: 'bloque', lib: 'Bloqué', cls: 'b-ko vif'};
+  if (et === 'arret_securite') return {k: 'securite', lib: 'Arrêt sécurité', cls: 'b-att'};
+  if (st === 'charge') return {k: 'charge', lib: 'En charge', cls: 'b-ok'};
+  if (et === 'cede' || st === 'attente_borne' || et === 'attente') return {k: 'attente', lib: 'En attente', cls: 'b-att pause'};
+  if (st === 'retour' || st === 'vers_borne') return {k: 'retour', lib: st === 'vers_borne' ? 'Vers borne' : 'Retour', cls: 'b-cyan b-retour'};
+  if (st === 'occupe') return et !== 'deplacement' && (['accostage', 'sortie', 'levage', 'pose'].includes(et) || v < .03)
+    ? {k: 'mission', lib: 'En mission', cls: 'b-actif'} : {k: 'mouvement', lib: 'En mouvement', cls: 'b-actif b-mouv'};
+  if (st === 'libre') return {k: 'libre', lib: 'Disponible', cls: 'b-ok'};
+  return {k: 'attente', lib: STATUTS[st] || st || '—', cls: 'b-neutre'};
+}
+
+function el(nom, attrs, parent) {
+  const e = document.createElementNS(NS, nom);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+const h = (tag, cls, texte) => { const e = document.createElement(tag); if (cls) e.className = cls; if (texte != null) e.textContent = texte; return e; };
+// Monde -> écran : rotation de 90° dans le sens horaire (nord vers la droite, est vers le bas).
+const ecran = (x, y) => [y, x];
+const nomPoste = p => (cellule.postes[p] && cellule.postes[p].nom) || p;
+const fmt = (v, n = 1) => { const s = v.toFixed(n); return (/^-0[,.]?0*$/.test(s) ? s.slice(1) : s).replace('.', ',').replace(/^-/, '−'); };
+const NOM = n => (n || '').toUpperCase();
+const pluriel = (k, sing, plur) => `${k} ${k > 1 ? (plur || sing + 's') : sing}`;
+// Détails du journal du coordinateur mis en forme pour l'affichage (le texte brut reste en info-bulle)
+const CLES_DETAILS = [[/\beta_prise=(\d+)s/g, 'prise dans $1 s'], [/\beta_pose=(\d+)s/g, 'pose dans $1 s'],
+  [/\benergie=([\d.]+)%/g, 'énergie $1 %'], [/\bduree=([\d.]+)s/g, 'durée $1 s'], [/\berreur_accostage=([\d.]+)cm/g, 'écart d\'accostage $1 cm'],
+  [/\bstrategie=enchere\b/g, 'stratégie enchères'], [/\bstrategie=(\S+)/g, 'stratégie $1'], [/\bcoordination=(\S+)/g, 'coordination $1'], [/\blatence=([\d.]+)s/g, 'latence $1 s'],
+  [/\bresultats=(\S+)/g, 'résultats $1'], [/\bcoordination True\b/g, 'coordination activée'], [/\bcoordination False\b/g, 'coordination désactivée'],
+  [/\((libre|occupe|retour|vers_borne|attente_borne|charge|panne|coince|hors_service)\)/g, (x, s) => `(${STATUTS[s].toLowerCase()})`],
+  [/(\w)->(\w)/g, '$1 → $2'], [/ (normale|urgente)\b/g, ' · $1'],
+  [/ (prise dans|pose dans|énergie|durée|écart d'accostage|robot demandé|coordination|latence|résultats)(?=\s|$)/g, ' · $1']];
+function details(txt) {
+  let s = txt || '';
+  if (/^\s*[{[]/.test(s)) return 'résumé de l\'essai enregistré';
+  for (const [re, rep] of CLES_DETAILS) s = s.replace(re, rep);
+  s = s.replace(/\((-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)\)/g, '(x $1 ; y $2)');     // coordonnées (x, y)
+  // signe moins, virgule décimale et espace avant l'unité, sauf dans les chemins de fichiers
+  return s.split(' ').map(m => m.includes('/') && !/^\d+\/\d+,?$/.test(m) ? m : m
+    .replace(/^r(\d+)([,:;)]?)$/, 'R$1$2').replace(/(^|[(;])-(?=\d)/g, '$1−').replace(/(\d)\.(\d)/g, '$1,$2').replace(/(\d)(s|cm|m|%)(?=[,;)]|$)/g, '$1 $2')).join(' ');
+}
+const stocker = (k, v) => { try { localStorage.setItem('fc.' + k, JSON.stringify(v)); } catch (e) {} };
+const lire = (k, d) => { try { const v = localStorage.getItem('fc.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
+const ROLES = {stock: 'stock', production: 'production', expedition: 'expédition'};
+
+/* ======================== ESPACE DE TRAVAIL ======================== */
+async function init() {
+  cellule = await (await fetch('/api/cellule')).json();
+  const N = cellule.noeuds;
+  const xs = Object.values(N).map(n => n.x), ys = Object.values(N).map(n => n.y);
+  const minY = Math.min(...ys) - MARGE, maxY = Math.max(...ys) + MARGE;
+  const minX = Math.min(...xs) - MARGE, maxX = Math.max(...xs) + MARGE;
+  vueInit = {x: minY, y: minX, w: maxY - minY, h: maxX - minX};
+  vue = {...vueInit};
+  svg = document.getElementById('svg');
+
+  // grille : 1 m / 5 m ; flèche des chemins planifiés
+  const defs = el('defs', {}, svg);
+  const pm = el('pattern', {id: 'g1', width: 1, height: 1, patternUnits: 'userSpaceOnUse'}, defs);
+  el('path', {d: 'M 1 0 L 0 0 0 1', fill: 'none', stroke: '#E4E5DC', 'stroke-width': .016}, pm);
+  const pM = el('pattern', {id: 'g5', width: 5, height: 5, patternUnits: 'userSpaceOnUse'}, defs);
+  el('rect', {width: 5, height: 5, fill: 'url(#g1)'}, pM);
+  el('path', {d: 'M 5 0 L 0 0 0 5', fill: 'none', stroke: '#D2D6CC', 'stroke-width': .028}, pM);
+  el('circle', {cx: 0, cy: 0, r: .07, fill: '#BEC4BA'}, pM);
+  const gGrille = el('g', {id: 'c-grille'}, svg);
+  el('rect', {x: vueInit.x - 60, y: vueInit.y - 60, width: vueInit.w + 120, height: vueInit.h + 120, fill: 'url(#g5)'}, gGrille);
+  // emprise de la cellule et cotes tous les 5 m (coordonnées du monde)
+  const cx0 = vueInit.x + 1, cy0 = vueInit.y + 1, cw = vueInit.w - 2, ch = vueInit.h - 2;
+  el('rect', {x: cx0, y: cy0, width: cw, height: ch, fill: 'rgba(251,251,248,.55)', stroke: '#B6BDB5', 'stroke-width': .04}, gGrille);
+  for (let v = Math.ceil(cx0 / 5) * 5; v <= cx0 + cw; v += 5) {            // y du monde, le long du bord haut
+    el('line', {x1: v, y1: cy0, x2: v, y2: cy0 - .3, stroke: '#9AA29B', 'stroke-width': .03}, gGrille);
+    for (let k = 1; k < 5 && v + k <= cx0 + cw; k++) el('line', {x1: v + k, y1: cy0, x2: v + k, y2: cy0 - .12, stroke: '#B6BDB5', 'stroke-width': .02}, gGrille);
+    const t = el('text', {x: v, y: cy0 - .45, 'text-anchor': 'middle', class: 'cote'}, gGrille); t.textContent = `y ${fmt(v, 0)}`;
+  }
+  for (let v = Math.ceil(cy0 / 5) * 5; v <= cy0 + ch; v += 5) {            // x du monde, le long du bord gauche
+    for (let k = 1; k < 5 && v + k <= cy0 + ch; k++) el('line', {x1: cx0, y1: v + k, x2: cx0 + .12, y2: v + k, stroke: '#B6BDB5', 'stroke-width': .02}, gGrille);
+    if (v - cy0 < 1) continue;
+    el('line', {x1: cx0, y1: v, x2: cx0 + .3, y2: v, stroke: '#9AA29B', 'stroke-width': .03}, gGrille);
+    const t = el('text', {x: cx0 + .25, y: v + .5, class: 'cote'}, gGrille); t.textContent = `x ${fmt(v, 0)}`;
+  }
+
+  const gAxes = el('g', {id: 'c-axes'}, svg);
+  el('g', {id: 'route'}, svg);
+  const gPostes = el('g', {}, svg);
+  el('g', {id: 'palettes'}, svg);
+  const gNoms = el('g', {id: 'c-noms'}, svg);
+  el('g', {id: 'c-traces'}, svg);
+  el('g', {id: 'c-chemins'}, svg);
+  el('g', {id: 'c-buts'}, svg);
+  el('g', {id: 'c-secu'}, svg);
+  el('g', {id: 'liens'}, svg);
+  el('g', {id: 'robots'}, svg);
+  el('g', {id: 'etiquettes'}, svg);
+  appliquerVue();
+
+  const acces = {};
+  cellule.antennes.forEach(([a, b]) => {
+    acces[b] = a;
+    const [x1, y1] = ecran(N[a].x, N[a].y), [x2, y2] = ecran(N[b].x, N[b].y);
+    el('line', {x1, y1, x2, y2, class: 'axe'}, gAxes);
+  });
+  for (const [nom, n] of Object.entries(N)) {
+    if (n.type === 'voie') continue;   // points d'accès : ils ne servent qu'à l'axe d'entrée
+    const [x, y] = ecran(n.x, n.y);
+    const role = cellule.postes[nom] ? cellule.postes[nom].role : n.type;
+    const gs = el('g', {class: 'station', 'data-poste': nom, id: 'st-' + nom}, gPostes);
+    if (n.type === 'poste') {
+      el('rect', {x: x - .78, y: y - .78, width: 1.56, height: 1.56, class: 'st-cadre st-' + role}, gs);
+      // coins de repérage (marquage au sol) et croix de centre
+      const c = 'M -.78 -.46 V -.78 H -.46 M .46 -.78 H .78 V -.46 M .78 .46 V .78 H .46 M -.46 .78 H -.78 V .46';
+      el('path', {d: c, transform: `translate(${x} ${y})`, fill: 'none', 'stroke-width': .08, class: 'st-' + role}, gs);
+      el('path', {d: 'M -.14 0 H .14 M 0 -.14 V .14', transform: `translate(${x} ${y})`, fill: 'none', 'stroke-width': .025, class: 'st-' + role}, gs);
+      if (role === 'expedition')
+        for (let k = -2; k <= 2; k++) el('line', {x1: x + k * .3 - .1, y1: y + .78, x2: x + k * .3 + .1, y2: y + .98,
+          stroke: '#1F2722', 'stroke-width': .045}, gs);
+      if (role === 'stock')
+        for (const k of [-.5, .5]) el('line', {x1: x + k, y1: y - .95, x2: x + k, y2: y - .82, stroke: 'var(--bleu)', 'stroke-width': .06}, gs);
+    } else if (n.type === 'parking') {
+      el('rect', {x: x - .7, y: y - .7, width: 1.4, height: 1.4, class: 'st-parking'}, gs);
+      const t = el('text', {x, y: y + .17, 'text-anchor': 'middle', class: 'nom-st secondaire', 'font-size': .46}, gs);
+      t.textContent = 'P';
+    } else if (n.type === 'borne') {
+      el('rect', {id: 'borne-' + nom, x: x - .7, y: y - .7, width: 1.4, height: 1.4, class: 'st-borne'}, gs);
+      el('path', {d: 'M .08 -.42 L -.22 .05 H .02 L -.08 .42 L .24 -.06 H 0 Z', transform: `translate(${x} ${y})`,
+        fill: '#CF7330'}, gs);
+    }
+    gs.addEventListener('pointerenter', ev => bulleStation(nom, ev));
+    gs.addEventListener('pointermove', ev => placerBulle(ev));
+    gs.addEventListener('pointerleave', cacherBulle);
+    // nom du côté opposé à l'axe d'entrée (qui sinon le traverse)
+    let ux = 0, uy = -1;
+    if (acces[nom] && N[acces[nom]]) {
+      const [ax, ay] = ecran(N[acces[nom]].x, N[acces[nom]].y);
+      const d = Math.hypot(ax - x, ay - y) || 1;
+      ux = -(ax - x) / d; uy = -(ay - y) / d;
+    }
+    // au-dessus / au-dessous : nom et rôle centrés, empilés ; à gauche / à droite : alignés contre le poste
+    const lateral = Math.abs(ux) > .5, aRole = n.type === 'poste' && ROLES[role];
+    let lx, ly, ry, ancre = 'middle';
+    if (lateral) {
+      lx = x + Math.sign(ux) * 1.0; ancre = ux < 0 ? 'end' : 'start';
+      ly = aRole ? y - .27 : y; ry = y + .4;
+    } else {
+      lx = x; ly = y + 1.38 * uy; ry = ly + (uy >= 0 ? .64 : -.64);
+    }
+    const t = el('text', {x: lx, y: ly, 'text-anchor': ancre, 'dominant-baseline': 'central',
+      class: 'nom-st' + (n.type === 'poste' ? '' : ' secondaire')}, gNoms);
+    t.textContent = nom;
+    if (aRole) {
+      const r = el('text', {x: lx, y: ry, 'text-anchor': ancre, 'dominant-baseline': 'central', class: 'role-st'}, gNoms);
+      r.textContent = ROLES[role];
+    }
+    // emplacement de la réservation (chip « ▲ T3 » / « ▼ T3 »), mis à jour par le flux
+    if (n.type === 'poste') el('g', {id: 'resa-' + nom, 'data-x': x - 1.38 * ux, 'data-y': y - 1.38 * uy + (Math.abs(uy) > .5 ? 0 : 1.15)}, gNoms);
+  }
+
+  // cotes : on retire celles qui tomberaient sur un poste ou une étiquette ; vue élargie aux étiquettes
+  const boites = [...gPostes.querySelectorAll('.station'), ...gNoms.querySelectorAll('text')].map(e => e.getBBox());
+  const touche = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  gGrille.querySelectorAll('.cote').forEach(c => { const b = c.getBBox(); if (boites.some(o => touche(b, o))) c.remove(); });
+  const bN = boites.reduce((m, b) => ({x0: Math.min(m.x0, b.x), y0: Math.min(m.y0, b.y), x1: Math.max(m.x1, b.x + b.width), y1: Math.max(m.y1, b.y + b.height)}),
+    {x0: vueInit.x, y0: vueInit.y, x1: vueInit.x + vueInit.w, y1: vueInit.y + vueInit.h});
+  const mg = .4;
+  if (bN.x0 - mg < vueInit.x || bN.y0 - mg < vueInit.y || bN.x1 + mg > vueInit.x + vueInit.w || bN.y1 + mg > vueInit.y + vueInit.h) {
+    const x0 = Math.min(vueInit.x, bN.x0 - mg), y0 = Math.min(vueInit.y, bN.y0 - mg);
+    vueInit = {x: x0, y: y0, w: Math.max(vueInit.x + vueInit.w, bN.x1 + mg) - x0, h: Math.max(vueInit.y + vueInit.h, bN.y1 + mg) - y0};
+    vue = {...vueInit}; appliquerVue();
+  }
+
+  // nomenclature (symboles identiques à ceux du plan)
+  const leg = document.getElementById('legende');
+  const icone = (svgInterne, texte) => { const s = h('span'); s.innerHTML = `<svg width="16" height="12" viewBox="0 0 16 12">${svgInterne}</svg>${texte}`; leg.appendChild(s); };
+  Object.keys(cellule.robots).forEach(r => icone(`<rect x="1" y="2" width="14" height="8" rx="1" fill="${couleur(r)}"/><path d="M10 4l3 2-3 2" fill="none" stroke="#FAFAF7" stroke-width="1.2"/>`, r.toUpperCase()));
+  icone('<rect x="2" y="1" width="10" height="10" fill="none" stroke="#426A85" stroke-width="1.6"/>', 'stock');
+  icone('<rect x="2" y="1" width="10" height="10" fill="none" stroke="#245B62" stroke-width="1.6"/>', 'production');
+  icone('<rect x="2" y="1" width="10" height="10" fill="none" stroke="#1F2722" stroke-width="1.6"/>', 'expédition');
+  icone('<rect x="2" y="1" width="10" height="10" fill="#B98A55"/><path d="M3 4h8M3 6h8M3 8h8" stroke="rgba(90,58,28,.5)"/>', 'palette');
+  icone('<rect x="2" y="1" width="10" height="10" fill="none" stroke="#A3AAA2" stroke-dasharray="2 1.5"/>', 'parking');
+  icone('<rect x="2" y="1" width="10" height="10" fill="none" stroke="#CF7330"/><path d="M8 2.5 5 6.5h2.4L6 9.5l3-4H6.6z" fill="#CF7330"/>', 'borne');
+  icone('<path d="M1 6h14" stroke="#426A85" stroke-width="1.3" stroke-dasharray="3 2"/><path d="M9 3.5 12 6 9 8.5" fill="none" stroke="#426A85" stroke-width="1.2"/>', 'chemin planifié (Nav2)');
+  icone('<path d="M1 6h14" stroke="#426A85" stroke-width="2" opacity=".5"/>', 'parcouru');
+  icone('<rect x="0" y="3" width="7" height="6" rx="1" fill="#426A85"/><path d="M8 6h7" stroke="#426A85" stroke-width="1.6" stroke-linecap="round"/>', 'vitesse');
+  icone('<circle cx="7" cy="6" r="4.5" fill="rgba(66,106,133,.1)" stroke="#426A85" stroke-width="1.2"/><path d="M0 6h2M12 6h2M7 0v1.5M7 10.5V12" stroke="#426A85"/>', 'destination');
+  icone('<circle cx="7" cy="6" r="4.5" fill="none" stroke="#B94A42" stroke-width="1.6"/>', 'défaut / bloqué');
+
+  // cartouche (données lues dans la configuration de la cellule)
+  const nPostes = Object.values(N).filter(n => n.type === 'poste').length;
+  const nBornes = Object.values(N).filter(n => n.type === 'borne').length;
+  document.getElementById('cartouche').innerHTML =
+    `<div>Échelle</div><div><span class="barre-echelle"><i id="barre"></i><span id="echelle"></span></span></div>
+     <div>Curseur</div><div id="curseur">—</div>`;
+  document.getElementById('plan').title = `${Object.keys(cellule.robots).length} robots · ${nPostes} postes · ${nBornes} bornes · sécurité ${fmt(cellule.distance_securite)} m entre centres`;
+  appliquerVue();
+
+  // listes du formulaire
+  const postes = Object.keys(cellule.postes);
+  const opts = l => l.map(p => `<option value="${p}">${p}${cellule.postes[p] ? ' – ' + cellule.postes[p].nom : ''}</option>`).join('');
+  document.getElementById('source').innerHTML = opts(postes);
+  document.getElementById('destination').innerHTML = opts(postes);
+  if (postes.length > 1) document.getElementById('destination').selectedIndex = 1;
+  document.getElementById('robot-evac').innerHTML = Object.keys(cellule.robots).map(r => `<option value="${r}">${NOM(r)}</option>`).join('');
+  document.getElementById('robot-choix').innerHTML = '<option value="">auto (coordinateur)</option>' + Object.keys(cellule.robots).map(r => `<option value="${r}">${NOM(r)}</option>`).join('');
+  document.getElementById('sous-flotte').textContent = `· ${Object.keys(cellule.robots).length} robots LMR`;
+  document.getElementById('seuils').textContent = `recharge sous ${cellule.seuil_recharge} %, reprise à ${cellule.seuil_reprise} %`;
+  remplirTachesVide();
+
+  // calques mémorisés
+  document.querySelectorAll('[data-calque]').forEach(c => {
+    c.checked = lire('calque.' + c.dataset.calque, c.checked);
+    const maj = () => { document.getElementById('c-' + c.dataset.calque).style.display = c.checked ? '' : 'none'; stocker('calque.' + c.dataset.calque, c.checked); };
+    c.onchange = maj; maj();
+  });
+  carteInteractions();
+  ecouter();
+}
+
+function appliquerVue() {
+  svg.setAttribute('viewBox', `${vue.x} ${vue.y} ${vue.w} ${vue.h}`);
+  const px = svg.clientWidth || 1;
+  const metresParPx = Math.max(vue.w / px, vue.h / (svg.clientHeight || 1));
+  const L = [1, 2, 5, 10, 20].find(l => l / metresParPx >= 60) || 20;
+  const echelle = document.getElementById('echelle'), barre = document.getElementById('barre');
+  if (echelle) echelle.textContent = `${L} m`;
+  if (barre) barre.style.width = `${Math.round(L / metresParPx)}px`;
+  const z = document.getElementById('zoom-val');
+  if (z && vueInit) z.textContent = `${Math.round(100 * vueInit.w / vue.w)} %`;
+}
+function pointSvg(evt) {
+  const p = svg.createSVGPoint(); p.x = evt.clientX; p.y = evt.clientY;
+  return p.matrixTransform(svg.getScreenCTM().inverse());
+}
+function zoomer(f, centre) {
+  const c = centre || {x: vue.x + vue.w / 2, y: vue.y + vue.h / 2};
+  const w = Math.min(vueInit.w * 3, Math.max(4, vue.w * f)), k = w / vue.w;
+  vue = {x: c.x - (c.x - vue.x) * k, y: c.y - (c.y - vue.y) * k, w, h: vue.h * k};
+  appliquerVue();
+}
+function carteInteractions() {
+  svg.addEventListener('wheel', e => { e.preventDefault(); zoomer(e.deltaY > 0 ? 1.15 : 1 / 1.15, pointSvg(e)); }, {passive: false});
+  let glisse = null, bouge = false;
+  svg.addEventListener('pointerdown', e => { glisse = {x: e.clientX, y: e.clientY, v: {...vue}, robot: e.target.closest && e.target.closest('.robot')}; bouge = false; svg.setPointerCapture(e.pointerId); });
+  svg.addEventListener('pointermove', e => {
+    const p = pointSvg(e);   // écran -> monde : x_monde = y_écran, y_monde = x_écran
+    document.getElementById('curseur') && (document.getElementById('curseur').textContent = `x ${fmt(p.y)} · y ${fmt(p.x)} m`);
+    if (!glisse) return;
+    const dx = e.clientX - glisse.x, dy = e.clientY - glisse.y;
+    if (Math.abs(dx) + Math.abs(dy) > 3) { bouge = true; svg.classList.add('glisse'); cacherBulle(); }
+    if (!bouge) return;
+    const s = 1 / svg.getScreenCTM().a;
+    vue = {...glisse.v, x: glisse.v.x - dx * s, y: glisse.v.y - dy * s};
+    if (suivre) basculerSuivi(false);
+    appliquerVue();
+  });
+  svg.addEventListener('pointerup', () => {
+    svg.classList.remove('glisse');
+    if (glisse && !bouge) choisir(glisse.robot ? glisse.robot.dataset.nom : null);   // cible lue au pointerdown (capture du pointeur)
+    glisse = null;
+  });
+  svg.addEventListener('pointerleave', () => { const c = document.getElementById('curseur'); if (c) c.textContent = '—'; });
+  document.getElementById('z-plus').onclick = () => zoomer(1 / 1.3);
+  document.getElementById('z-moins').onclick = () => zoomer(1.3);
+  document.getElementById('z-ajuster').onclick = () => { basculerSuivi(false); vue = {...vueInit}; appliquerVue(); };
+  document.getElementById('z-suivre').onclick = () => basculerSuivi(!suivre);
+  document.getElementById('b-calques').onclick = e => { e.stopPropagation(); document.getElementById('calques').classList.toggle('ouvert'); };
+  window.addEventListener('resize', appliquerVue);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { choisir(null, true); choisirTache(null); } });
+}
+function basculerSuivi(v) {
+  suivre = v && !!choisi;
+  document.getElementById('z-suivre').classList.toggle('actif', suivre);
+  if (suivre) centrerSur(choisi, true);
+}
+function centrerSur(nom, zoom) {
+  const r = dernier.robots[nom]; if (!r) return;
+  const [x, y] = ecran(r.x, r.y);
+  if (zoom && vue.w > vueInit.w * .55) { const k = .45 * vueInit.w / vue.w; vue.w *= k; vue.h *= k; }
+  vue.x = x - vue.w / 2; vue.y = y - vue.h / 2;
+  appliquerVue();
+}
+function choisir(nom, forcer) {
+  choisi = forcer ? nom : (choisi === nom ? null : nom);
+  document.querySelectorAll('.robot').forEach(g => g.classList.toggle('choisi', g.dataset.nom === choisi));
+  document.querySelectorAll('.calque-robot').forEach(g => g.classList.toggle('du-choisi', g.dataset.nom === choisi));
+  document.querySelectorAll('.carte-robot').forEach(c => c.classList.toggle('choisi', c.dataset.nom === choisi));
+  svg && svg.classList.toggle('avec-choix', !!choisi);
+  if (!choisi && suivre) basculerSuivi(false);
+  if (dernier.etat) dessinerRobots(dernier.robots, dernier.etat, dernier.chemins);
+}
+// Sélection d'une mission : route source → destination sur le plan, robot affecté mis en avant
+function choisirTache(id) {
+  tacheChoisie = tacheChoisie === id ? null : id;
+  document.querySelectorAll('.tache').forEach(l => l.classList.toggle('choisie', l.dataset.id === tacheChoisie));
+  const t = tacheChoisie && dernier.etat && dernier.etat.taches.find(x => x.id === tacheChoisie);
+  if (t && t.robot) choisir(t.robot, true); else if (!t) choisir(null, true);
+  dessinerRoute();
+}
+function dessinerRoute() {
+  const g = document.getElementById('route'); if (!g) return;
+  g.innerHTML = '';
+  document.querySelectorAll('.station.choisie').forEach(s => s.classList.remove('choisie'));
+  const t = tacheChoisie && dernier.etat && dernier.etat.taches.find(x => x.id === tacheChoisie);
+  if (!t) return;
+  const a = cellule.noeuds[t.source], b = cellule.noeuds[t.destination];
+  if (!a || !b) return;
+  const [x1, y1] = ecran(a.x, a.y), [x2, y2] = ecran(b.x, b.y);
+  const col = t.robot ? couleur(t.robot) : 'var(--doux)';
+  el('line', {x1, y1, x2, y2, class: 'route-tache', stroke: col}, g);
+  const ang = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI;
+  el('path', {d: 'M -.35 -.28 L .25 0 L -.35 .28', fill: 'none', stroke: col, 'stroke-width': .09,
+    transform: `translate(${(x1 + x2) / 2} ${(y1 + y2) / 2}) rotate(${ang})`}, g);
+  for (const p of [t.source, t.destination]) { const s = document.getElementById('st-' + p); if (s) s.classList.add('choisie'); }
+}
+
+/* info-bulles des postes */
+const bulle = () => document.getElementById('bulle');
+function placerBulle(ev) {
+  const b = bulle(), r = document.getElementById('plan').getBoundingClientRect();
+  let x = ev.clientX - r.left + 14, y = ev.clientY - r.top + 14;
+  if (x + b.offsetWidth > r.width - 8) x = ev.clientX - r.left - b.offsetWidth - 14;
+  if (y + b.offsetHeight > r.height - 8) y = ev.clientY - r.top - b.offsetHeight - 14;
+  b.style.left = x + 'px'; b.style.top = y + 'px';
+}
+function bulleStation(nom, ev) {
+  const n = cellule.noeuds[nom], p = cellule.postes[nom], etat = dernier.etat;
+  let lignes = '';
+  if (n.type === 'poste') {
+    const occ = etat && etat.postes && etat.postes[nom];
+    lignes += `<dt>Rôle</dt><dd>${ROLES[p.role] || p.role}</dd><dt>Palette</dt><dd>${etat ? (occ ? 'présente' : 'aucune') : '—'}</dd>`;
+    const resa = etat ? etat.taches.filter(t => ['attente', 'affectee', 'en_cours'].includes(t.etat) && (t.source === nom || t.destination === nom)) : [];
+    resa.forEach(t => { lignes += `<dt>${t.source === nom ? 'Prise' : 'Dépose'}</dt><dd>${t.id}${t.robot ? ' · ' + t.robot : ''}</dd>`; });
+  } else if (n.type === 'borne') {
+    const occ = etat && Object.entries(dernier.robots).find(([r, e]) => Math.hypot(e.x - n.x, e.y - n.y) < .9 && etat.robots[r] && etat.robots[r].statut === 'charge');
+    lignes += `<dt>Type</dt><dd>borne de charge</dd><dt>État</dt><dd>${occ ? 'occupée · ' + occ[0] : 'libre'}</dd>`;
+  } else if (n.type === 'parking') {
+    const r = Object.entries(cellule.robots).find(([, c]) => c.parking === nom);
+    lignes += `<dt>Type</dt><dd>parking d'attente</dd>${r ? `<dt>Robot</dt><dd>${r[0]}</dd>` : ''}`;
+  }
+  lignes += `<dt>Position</dt><dd>x ${fmt(n.x)} · y ${fmt(n.y)}</dd>`;
+  bulle().innerHTML = `<div class="b-t">${nom}<small>${p ? p.nom : n.type}</small></div><dl>${lignes}</dl>`;
+  bulle().classList.add('vue'); placerBulle(ev);
+}
+function cacherBulle() { bulle().classList.remove('vue'); }
+
+function dessinerPalettes(postes) {
+  const g = document.getElementById('palettes');
+  g.innerHTML = '';
+  for (const [p, presente] of Object.entries(postes || {})) {
+    const s = document.getElementById('st-' + p); if (s) s.classList.toggle('libre', !presente);
+    if (!presente) continue;
+    const n = cellule.noeuds[p];
+    const [x, y] = ecran(n.x, n.y);
+    el('rect', {x: x - .6, y: y - .6, width: 1.2, height: 1.2, fill: 'var(--palette)', stroke: '#8C6239', 'stroke-width': .03}, g);
+    for (const k of [-.3, 0, .3]) el('line', {x1: x - .55, y1: y + k, x2: x + .55, y2: y + k, stroke: 'rgba(90,58,28,.45)', 'stroke-width': .04}, g);
+  }
+  // bornes occupées
+  for (const [nom, n] of Object.entries(cellule.noeuds)) {
+    if (n.type !== 'borne') continue;
+    const occ = Object.entries(dernier.robots).some(([r, e]) => Math.hypot(e.x - n.x, e.y - n.y) < .9 &&
+      dernier.etat && dernier.etat.robots[r] && dernier.etat.robots[r].statut === 'charge');
+    const b = document.getElementById('borne-' + nom); if (b) b.classList.toggle('active', occ);
+  }
+  // réservations des postes par les tâches actives : ▲ prise, ▼ dépose
+  const taches = (dernier.etat && dernier.etat.taches || []).filter(t => ['attente', 'affectee', 'en_cours'].includes(t.etat));
+  for (const p of Object.keys(cellule.postes)) {
+    const gr = document.getElementById('resa-' + p); if (!gr) continue;
+    gr.innerHTML = '';
+    const lst = taches.filter(t => t.source === p || t.destination === p);
+    lst.forEach((t, i) => {
+      const x = +gr.dataset.x, y = +gr.dataset.y + i * .5;
+      const txt = `${t.source === p ? '▲' : '▼'} ${t.id}`, w = .22 * txt.length + .2, col = t.robot ? couleur(t.robot) : '#9AA29B';
+      el('rect', {x: x - w / 2, y: y - .22, width: w, height: .44, fill: '#FAFAF7', stroke: col, 'stroke-width': .03}, gr);
+      const tt = el('text', {x, y: y + .11, 'text-anchor': 'middle', class: 'resa', fill: col}, gr); tt.textContent = txt;
+    });
+  }
+}
+
+// Destination courante d'un robot (déduite de sa tâche et de son statut)
+function destination(nom) {
+  const etat = dernier.etat;
+  if (!etat || !etat.robots[nom]) return null;
+  const r = etat.robots[nom];
+  const t = r.tache && etat.taches.find(x => x.id === r.tache);
+  if (t) return {poste: r.charge ? t.destination : t.source, quoi: r.charge ? 'pose' : 'prise'};
+  if (r.statut === 'retour' || r.statut === 'coince') return {poste: cellule.robots[nom].parking, quoi: 'parking'};
+  if (r.statut === 'vers_borne') return {poste: null, quoi: 'borne'};
+  return null;
+}
+
+// flèches régulières le long d'une polyligne (écran), tous les `pas` mètres
+function flechesLe(points, pas, col, parent) {
+  let reste = pas * .5;
+  for (let i = 1; i < points.length; i++) {
+    const [ax, ay] = points[i - 1], [bx, by] = points[i];
+    const L = Math.hypot(bx - ax, by - ay); if (L < 1e-6) continue;
+    let s = reste;
+    while (s <= L) {
+      const k = s / L, ang = Math.atan2(by - ay, bx - ax) * 180 / Math.PI;
+      el('path', {d: 'M -.16 -.15 L .1 0 L -.16 .15', fill: 'none', stroke: col, 'stroke-width': .045, class: 'fleche-chemin',
+        transform: `translate(${ax + k * (bx - ax)} ${ay + k * (by - ay)}) rotate(${ang})`}, parent);
+      s += pas;
+    }
+    reste = s - L;
+  }
+}
+
+function dessinerRobots(robots, etat, chemins) {
+  const g = document.getElementById('robots'), gT = document.getElementById('c-traces'), gC = document.getElementById('c-chemins'),
+    gB = document.getElementById('c-buts'), gS = document.getElementById('c-secu'), gL = document.getElementById('liens'),
+    gE = document.getElementById('etiquettes');
+  gS.innerHTML = ''; gL.innerHTML = ''; gC.innerHTML = '';
+  for (const [nom, r] of Object.entries(robots)) {
+    const c = etat && etat.robots[nom];
+    if (c && c.statut === 'hors_service') {
+      if (elRobots[nom]) { ['g', 'etiq', 'gTr', 'gBut'].forEach(k => elRobots[nom][k].remove()); delete elRobots[nom]; }
+      continue;
+    }
+    const [x, y] = ecran(r.x, r.y);
+    let ang = Math.atan2(Math.cos(r.yaw), Math.sin(r.yaw)) * 180 / Math.PI;
+    if (angles[nom] != null) ang = angles[nom] + ((ang - angles[nom] + 540) % 360 - 180);   // pas de saut à ±180°
+    angles[nom] = ang;
+    const col = couleur(nom), num = nom.replace(/\D/g, '');
+    let R = elRobots[nom];
+    if (!R) {
+      const grp = el('g', {class: 'robot', 'data-nom': nom}, g);
+      const pose = el('g', {class: 'pose'}, grp);
+      el('path', {class: 'viseur', d: 'M -1.15 -.75 V -1.15 H -.75 M .75 -1.15 H 1.15 V -.75 M 1.15 .75 V 1.15 H .75 M -.75 1.15 H -1.15 V .75'}, pose);
+      el('circle', {r: 1.25, class: 'fond-choix', fill: col, opacity: .1}, pose);
+      const anneau = el('circle', {r: .86, class: 'anneau', stroke: col}, pose);
+      const cap = el('g', {class: 'cap'}, pose);
+      // vue de dessus du LMR à l'échelle : palette (si chargé), ombre, caisse, plateau, scanners en coins opposés, cap
+      const charge = el('rect', {x: -.6, y: -.6, width: 1.2, height: 1.2, fill: 'var(--palette)', stroke: '#8C6239', 'stroke-width': .03, opacity: .92}, cap);
+      el('rect', {x: -L_ROBOT / 2 + .03, y: -W_ROBOT / 2 + .04, width: L_ROBOT, height: W_ROBOT, rx: .07, fill: 'rgba(31,39,34,.18)'}, cap);
+      el('rect', {x: -L_ROBOT / 2, y: -W_ROBOT / 2, width: L_ROBOT, height: W_ROBOT, rx: .07, class: 'lisere'}, cap);
+      el('rect', {x: -L_ROBOT / 2, y: -W_ROBOT / 2, width: L_ROBOT, height: W_ROBOT, rx: .07, fill: col, class: 'robot-corps'}, cap);
+      const vitesse = el('line', {x1: L_ROBOT / 2 + .3, y1: 0, x2: L_ROBOT / 2 + .3, y2: 0, class: 'vitesse', stroke: col}, cap);
+      el('rect', {x: -.34, y: -.25, width: .58, height: .5, rx: .03, fill: 'rgba(250,250,247,.13)', stroke: 'rgba(250,250,247,.35)', 'stroke-width': .02}, cap);
+      el('path', {d: `M ${L_ROBOT / 2 - .13} ${-W_ROBOT / 2} A .13 .13 0 0 1 ${L_ROBOT / 2} ${-W_ROBOT / 2 + .13} L ${L_ROBOT / 2 - .13} ${-W_ROBOT / 2 + .13} Z`, fill: '#FAFAF7', opacity: .8}, cap);
+      el('path', {d: `M ${-L_ROBOT / 2 + .13} ${W_ROBOT / 2} A .13 .13 0 0 1 ${-L_ROBOT / 2} ${W_ROBOT / 2 - .13} L ${-L_ROBOT / 2 + .13} ${W_ROBOT / 2 - .13} Z`, fill: '#FAFAF7', opacity: .8}, cap);
+      el('path', {d: 'M .3 -.17 L .45 0 L .3 .17', fill: 'none', stroke: '#FAFAF7', 'stroke-width': .06, 'stroke-linecap': 'square', 'stroke-linejoin': 'miter'}, cap);
+      el('line', {x1: L_ROBOT / 2, y1: 0, x2: L_ROBOT / 2 + .28, y2: 0, stroke: col, 'stroke-width': .05}, cap);
+      const no = el('text', {x: 0, y: .13, 'text-anchor': 'middle', fill: '#FAFAF7', 'font-family': 'IBM Plex Mono, monospace', 'font-weight': 600, 'font-size': .36}, pose);
+      no.textContent = num;
+      const badge = el('g', {}, pose);
+      // étiquette sous le robot (ne tourne pas) : « R1 · T3 », et activité quand il est sélectionné
+      const etiq = el('g', {class: 'puce-robot'}, gE);
+      const eR = el('rect', {height: .5, rx: .04, stroke: col, 'stroke-width': .035}, etiq);
+      const eT = el('text', {'text-anchor': 'middle'}, etiq);
+      const aR = el('rect', {height: .5, rx: .04, fill: '#FAFAF7', stroke: '#BCC4BB', 'stroke-width': .025}, etiq);
+      const aT = el('text', {'text-anchor': 'middle', class: 'activite-svg'}, etiq);
+      // calque propre au robot (trajectoire), pour l'atténuation quand un autre robot est choisi
+      const gTr = el('g', {class: 'calque-robot', 'data-nom': nom}, gT);
+      const ancienne = el('polyline', {class: 'trace-ancienne', stroke: col}, gTr);
+      const trace = el('polyline', {class: 'trace', stroke: col}, gTr);
+      // destination : ligne de visée + réticule (déplacé en douceur quand la destination change)
+      const gBut = el('g', {class: 'calque-robot', 'data-nom': nom, style: 'display:none'}, gB);
+      const ligneBut = el('line', {class: 'vers-but', stroke: col}, gBut);
+      const reticule = el('g', {class: 'reticule'}, gBut);
+      el('circle', {r: 1.05, class: 'zone-but', fill: col}, reticule);
+      el('circle', {r: 1.05, class: 'cible', stroke: col}, reticule);
+      el('path', {d: 'M -1.35 0 H -.85 M .85 0 H 1.35 M 0 -1.35 V -.85 M 0 .85 V 1.35', class: 'cible', stroke: col}, reticule);
+      R = elRobots[nom] = {g: grp, pose, cap, anneau, charge, badge, no, etiq, eR, eT, aR, aT, gTr, ancienne, trace, gBut, ligneBut, reticule, vitesse, but: null, etatV: null};
+      grp.classList.toggle('choisi', choisi === nom);
+      gTr.classList.toggle('du-choisi', choisi === nom);
+    }
+    R.pose.style.transform = `translate(${x}px, ${y}px)`;
+    R.cap.style.transform = `rotate(${ang}deg)`;
+    R.charge.style.display = r.charge ? '' : 'none';
+    // mouvement actif : vecteur vitesse devant le robot (0,8 m/s → 0,8 m)
+    R.vitesse.setAttribute('x2', L_ROBOT / 2 + .3 + Math.max(0, Math.min(1.2, (r.v || 0))));
+    R.vitesse.style.display = Math.abs(r.v || 0) > .05 ? '' : 'none';
+    const op = etatOp(c, r);
+    if (op.k !== R.etatV) {
+      R.etatV = op.k;
+      R.anneau.setAttribute('class', 'anneau ' + op.k);
+      R.anneau.setAttribute('stroke', col);
+      R.anneau.style.opacity = op.k === 'libre' ? .55 : 1;
+      R.badge.innerHTML = '';
+      if (['defaut', 'bloque'].includes(op.k)) {
+        el('rect', {x: .48, y: -1.05, width: .56, height: .56, fill: 'var(--erreur)'}, R.badge);
+        const t = el('text', {x: .76, y: -.62, 'text-anchor': 'middle', 'font-size': .44, 'font-weight': 700, fill: '#fff', 'font-family': 'IBM Plex Mono, monospace'}, R.badge); t.textContent = '!';
+      } else if (op.k === 'charge') {
+        el('rect', {x: .48, y: -1.05, width: .56, height: .56, fill: 'var(--ok)'}, R.badge);
+        el('path', {d: 'M .8 -.98 L .64 -.72 H .76 L .7 -.53 L .88 -.79 H .76 Z', fill: '#FAFAF7'}, R.badge);
+      } else if (op.k === 'attente' || op.k === 'securite') {
+        el('rect', {x: .48, y: -1.05, width: .56, height: .56, fill: op.k === 'securite' ? 'var(--orange)' : '#FAFAF7', stroke: 'var(--orange)', 'stroke-width': .04}, R.badge);
+        const c2 = op.k === 'securite' ? '#fff' : 'var(--orange)';
+        el('path', {d: 'M .67 -.92 V -.62 M .85 -.92 V -.62', stroke: c2, 'stroke-width': .07}, R.badge);
+      }
+    }
+    // étiquette « R1 · T3 » (pleine si sélectionné) et activité du robot sélectionné
+    const lib = nom.toUpperCase() + (c && c.tache ? ' · ' + c.tache : '');
+    const w = .23 * lib.length + .3, sel = choisi === nom;
+    R.eR.setAttribute('x', x - w / 2); R.eR.setAttribute('y', y + 1.02); R.eR.setAttribute('width', w);
+    R.eR.setAttribute('fill', sel ? col : '#FAFAF7');
+    R.eT.setAttribute('x', x); R.eT.setAttribute('y', y + 1.39); R.eT.setAttribute('fill', sel ? '#FAFAF7' : col);
+    R.eT.textContent = lib;
+    if (sel) {
+      let act = ACTIVITES[r.etat] || r.etat || '';
+      if (r.etat === 'cede' && c && c.cede_a) act = `cède le passage à ${NOM(c.cede_a)}`;
+      if (r.charge) act += ' · chargé';
+      const wa = .19 * act.length + .4;
+      R.aR.style.display = R.aT.style.display = '';
+      R.aR.setAttribute('x', x - wa / 2); R.aR.setAttribute('y', y - 1.62); R.aR.setAttribute('width', wa);
+      R.aT.setAttribute('x', x); R.aT.setAttribute('y', y - 1.26); R.aT.textContent = act;
+    } else R.aR.style.display = R.aT.style.display = 'none';
+    // trajectoire parcourue (récente : nette ; ancienne : estompée)
+    const tr = traces[nom] = traces[nom] || [];
+    const der = tr[tr.length - 1];
+    if (!der || Math.hypot(der[0] - x, der[1] - y) > .06) { tr.push([x, y]); if (tr.length > 110) tr.shift(); }
+    const coupe = Math.max(0, tr.length - 40);
+    R.ancienne.setAttribute('points', tr.slice(0, coupe + 1).map(p => p.join(',')).join(' '));
+    R.trace.setAttribute('points', tr.slice(coupe).map(p => p.join(',')).join(' '));
+    // chemin planifié par Nav2 (pendant les déplacements Nav2 seulement)
+    const ch = chemins && chemins[nom];
+    const enNav = ['deplacement', 'cede', 'attente', 'arret_securite'].includes(r.etat) && c && c.statut !== 'libre';
+    const gRc = el('g', {class: 'calque-robot' + (choisi === nom ? ' du-choisi' : ''), 'data-nom': nom}, gC);
+    let cheminVu = false;
+    if (enNav && ch && ch.length > 1) {
+      const pts = ch.map(([px, py]) => ecran(px, py));
+      // ne garder que la partie restante : à partir du point du chemin le plus proche du robot
+      let k0 = 0, dm = Infinity;
+      pts.forEach((p, i) => { const d = Math.hypot(p[0] - x, p[1] - y); if (d < dm) { dm = d; k0 = i; } });
+      if (dm < 2.5) {
+        const reste = [[x, y], ...pts.slice(k0 + 1)];
+        if (reste.length > 1) {
+          const pts2 = reste.map(p => p.join(',')).join(' ');
+          el('polyline', {class: 'chemin-fond', points: pts2}, gRc);
+          el('polyline', {class: 'chemin', stroke: col, points: pts2}, gRc);
+          flechesLe(reste, 2.2, col, gRc);
+          cheminVu = true;
+        }
+      }
+    }
+    // destination finale : réticule et ligne de visée (le chemin Nav2 ne couvre que le tronçon courant du graphe)
+    const d = destination(nom);
+    if (d && d.poste && cellule.noeuds[d.poste]) {
+      const [dx, dy] = ecran(cellule.noeuds[d.poste].x, cellule.noeuds[d.poste].y);
+      R.gBut.style.display = '';
+      R.ligneBut.setAttribute('x1', x); R.ligneBut.setAttribute('y1', y); R.ligneBut.setAttribute('x2', dx); R.ligneBut.setAttribute('y2', dy);
+      R.ligneBut.setAttribute('class', 'vers-but' + (cheminVu ? ' leger' : ''));
+      if (R.but !== d.poste) {
+        if (R.but === null) { R.reticule.style.transition = 'none'; R.reticule.getBoundingClientRect(); }
+        R.reticule.style.transform = `translate(${dx}px, ${dy}px)`;
+        if (R.but === null) { R.reticule.getBoundingClientRect(); R.reticule.style.transition = ''; }
+        else { R.reticule.classList.remove('nouveau'); R.reticule.getBoundingClientRect(); R.reticule.classList.add('nouveau'); }
+        R.but = d.poste;
+      }
+    } else if (R.but !== null) { R.gBut.style.display = 'none'; R.but = null; }
+    // distance de sécurité
+    const proche = Object.entries(robots).some(([o, ro]) => o !== nom && Math.hypot(ro.x - r.x, ro.y - r.y) < cellule.distance_securite);
+    el('circle', {cx: x, cy: y, r: cellule.distance_securite / 2, class: 'zone-secu' + (proche ? ' proche' : '')}, gS);
+    // cession de passage
+    if (c && c.cede_a && robots[c.cede_a]) {
+      const [ox, oy] = ecran(robots[c.cede_a].x, robots[c.cede_a].y);
+      el('line', {x1: x, y1: y, x2: ox, y2: oy, class: 'lien-cession'}, gL);
+      const t = el('text', {x: (x + ox) / 2, y: (y + oy) / 2 - .3, 'text-anchor': 'middle', class: 'resa', fill: 'var(--orange)'}, gL);
+      t.textContent = `${NOM(nom)} cède`;
+    }
+  }
+  if (suivre && choisi && robots[choisi]) centrerSur(choisi, false);
+  dessinerRoute();
+}
+
+/* ======================== FLOTTE & MISSIONS ======================== */
+// Batterie : 20 segments, rouge sous le seuil de recharge, bleu jusqu'au seuil de reprise, pétrole au-dessus ;
+// traits aux deux seuils ; vert pendant la charge, avec l'objectif de reprise.
+function jauge(r) {
+  const bas = cellule.seuil_recharge, haut = cellule.seuil_reprise, soc = Math.max(0, Math.min(100, r.soc));
+  const classe = r.statut === 'charge' ? 'chg' : soc < bas ? 'bas' : soc < haut ? 'moyen' : 'haut';
+  const n = Math.round(soc / 5);
+  let segs = '';
+  for (let i = 0; i < 20; i++) segs += `<i class="${i < n ? 'on ' + classe : ''}"></i>`;
+  const info = r.statut === 'charge' ? `<small> % → ${haut} %</small>` : '<small> %</small>';
+  return `<div class="batterie" title="recharge sous ${bas} %, reprise à ${haut} %">
+    <div class="segs">${segs}<span class="seuil" style="left:${bas}%"></span><span class="seuil" style="left:${haut}%"></span></div>
+    <span class="pct">${soc.toFixed(0)}${info}</span>
+    <div class="graduation"><span style="left:0">0</span><span class="gs" style="left:${bas}%">${bas}</span><span class="gs" style="left:${haut}%">${haut}</span></div></div>`;
+}
+const signatures = {};
+function remplirFlotte(etat) {
+  const zone = document.getElementById('flotte');
+  const robots = Object.entries(etat.robots).sort();
+  let actifs = 0, defauts = 0, somme = 0;
+  for (const [n, r] of robots) {
+    if (r.statut === 'occupe') actifs++;
+    if (['panne', 'coince'].includes(r.statut)) defauts++;
+    somme += r.soc;
+    let carte = zone.querySelector(`[data-nom="${n}"]`);
+    if (!carte) {
+      carte = h('div', 'carte-robot'); carte.dataset.nom = n; carte.style.setProperty('--c', couleur(n));
+      carte.onclick = () => choisir(n);
+      carte.ondblclick = () => { choisir(n, true); basculerSuivi(true); };
+      carte.title = 'Clic : sélectionner sur le plan · double-clic : suivre';
+      zone.appendChild(carte);
+    }
+    const d = destination(n);
+    const dest = d ? (d.poste ? `${d.poste}` : 'borne') + ` · ${d.quoi}` : '—';
+    let act = ACTIVITES[r.etat] || r.etat;
+    if (r.etat === 'cede' && r.cede_a) act = `Cède le passage à ${NOM(r.cede_a)}`;
+    if (r.charge) act += ' · chargé';
+    const op = etatOp(r, dernier.robots[n]);
+    const sig = [op.k, r.statut, r.etat, r.tache, Math.round(r.soc), r.charge, dest].join('|');
+    if (signatures[n] === sig) continue;
+    const change = signatures[n] && signatures[n].split('|')[0] !== op.k;
+    signatures[n] = sig;
+    carte.innerHTML = `<div class="tete"><span class="id">${n.toUpperCase()}</span>
+      <span class="badge ${op.cls}">${op.lib}</span></div>
+      <div class="activite" title="${act}">${act}</div>${jauge(r)}
+      <dl><dt>Tâche</dt><dd>${r.tache || '—'}</dd><dt>Vers</dt><dd title="${d && d.poste ? nomPoste(d.poste) : ''}">${dest}</dd></dl>`;
+    carte.classList.toggle('choisi', choisi === n);
+    if (change) { carte.classList.remove('maj'); void carte.offsetWidth; carte.classList.add('maj'); }
+  }
+  document.getElementById('ind-flotte').innerHTML = `${actifs}<small>/ ${robots.length} en mission</small>` + (defauts ? `<small style="color:var(--erreur)">· ${defauts} défaut</small>` : '');
+  document.getElementById('ind-batt').innerHTML = robots.length ? `${Math.round(somme / robots.length)}<small>%</small>` : '—';
+}
+function remplirTachesVide() {
+  document.getElementById('taches').innerHTML = '<div class="vide-msg"><b>Aucune mission</b>Décrivez un transport au coordinateur LLM (04) ou utilisez la commande manuelle (06).</div>';
+}
+function remplirTaches(etat) {
+  const zone = document.getElementById('taches');
+  const taches = etat.taches.slice(-14).reverse();
+  const n = s => etat.taches.filter(t => s.includes(t.etat)).length;
+  const actives = n(['attente', 'affectee', 'en_cours']), finies = n(['terminee']), ko = n(['refusee', 'bloquee']);
+  if (!taches.length) { if (!zone.querySelector('.vide-msg')) remplirTachesVide(); zone.dataset.sig = ''; document.getElementById('resume-taches').innerHTML = ''; return; }
+  const sig = taches.map(t => t.id + t.etat + t.robot).join() + '|' + tacheChoisie;
+  if (zone.dataset.sig === sig) return;
+  zone.dataset.sig = sig;
+  zone.innerHTML = '';
+  for (const t of taches) {
+    const ligne = h('div', 'tache' + (t.etat === 'terminee' ? ' fini' : ['refusee', 'bloquee'].includes(t.etat) ? ' echec' : ['affectee', 'en_cours'].includes(t.etat) ? ' active' : '')
+      + (t.id === tacheChoisie ? ' choisie' : ''));
+    ligne.dataset.id = t.id;
+    ligne.onclick = () => choisirTache(t.id);
+    ligne.title = 'Clic : montrer la route et le robot sur le plan';
+    if (etatsTaches[t.id] && etatsTaches[t.id] !== t.etat) ligne.classList.add('change');
+    etatsTaches[t.id] = t.etat;
+    const [lib, coul, rang] = ETATS_TACHE[t.etat] || [t.etat, 'var(--doux)', 0];
+    ligne.innerHTML = `<span class="tid">${t.id}</span>
+      <div class="trajet" title="${nomPoste(t.source)} → ${nomPoste(t.destination)}">${t.source}<span class="fleche">→</span>${t.destination}
+        <small>${nomPoste(t.destination)}</small></div>
+      <span class="pastille-robot ${t.robot ? '' : 'vide'}" style="--c:${t.robot ? couleur(t.robot) : ''}" title="${t.robot ? NOM(t.robot) : 'pas encore affectée'}">${t.robot ? NOM(t.robot) : '—'}</span>
+      <span class="prio prio-${t.priorite}">${t.priorite === 'urgente' ? 'Urgente' : 'Normale'}</span>
+      <div class="etat-t" style="--k:${coul}"><span class="lib" style="color:${coul}">${lib}</span>
+        <div class="etapes ${rang < 0 ? 'ko' : 'n' + rang}"><i></i><i></i><i></i></div></div>`;
+    zone.appendChild(ligne);
+  }
+  const pl = (k, mot) => `${k} ${mot}${k > 1 && mot !== 'en échec' ? 's' : ''}`;
+  document.getElementById('resume-taches').innerHTML =
+    `<span class="badge b-actif">${pl(actives, 'active')}</span><span class="badge b-ok" title="terminées">${pl(finies, 'terminée')}</span>` +
+    (ko ? `<span class="badge b-ko" title="refusées ou bloquées">${pl(ko, 'en échec')}</span>` : '');
+}
+
+/* ======================== JOURNAL ======================== */
+const CATS = {
+  taches: ['tache_creee', 'affectation', 'palette_levee', 'palette_posee', 'toutes_taches_finies', 'reaffectation', 'preemption', 'choix_abandonne', 'au_parking'],
+  trafic: ['cession', 'fin_cession', 'degagement', 'coincement_resolu', 'arret_securite'],
+  energie: ['besoin_charge', 'attente_borne', 'vers_borne', 'en_charge', 'fin_de_charge'],
+  alerte: ['ordre_refuse', 'plan_refuse', 'ordre_invalide', 'ordre_inconnu', 'anomalie', 'tache_bloquee', 'panne', 'blocage', 'coincement', 'coincement_escalade'],
+  llm: ['llm_plan', 'llm_confirme', 'llm_annule', 'llm_erreur'],
+};
+// Événements importants : marqués d'un filet de couleur et en gras
+const CLES = ['tache_creee', 'affectation', 'palette_levee', 'palette_posee', 'cession', 'degagement', 'arret_securite',
+  'llm_plan', 'llm_confirme', 'panne', 'tache_bloquee', 'coincement_escalade', 'toutes_taches_finies', 'reaffectation', 'preemption'];
+const LIBELLES = {
+  tache_creee: 'tâche créée', affectation: 'affectation', palette_levee: 'palette levée', palette_posee: 'palette posée',
+  toutes_taches_finies: 'tâches terminées', reaffectation: 'réaffectation', preemption: 'préemption', choix_abandonne: 'choix abandonné',
+  au_parking: 'au parking', cession: 'cession', fin_cession: 'fin de cession', degagement: 'dégagement', coincement_resolu: 'coincement résolu',
+  arret_securite: 'arrêt sécurité', besoin_charge: 'batterie faible', attente_borne: 'attente borne', vers_borne: 'vers borne',
+  en_charge: 'en charge', fin_de_charge: 'fin de charge', ordre_refuse: 'ordre refusé', plan_refuse: 'plan refusé',
+  ordre_invalide: 'ordre invalide', ordre_inconnu: 'ordre inconnu', tache_bloquee: 'tâche bloquée', coincement_escalade: 'escalade',
+  llm_plan: 'plan LLM', llm_confirme: 'plan confirmé', llm_annule: 'plan annulé', llm_erreur: 'erreur LLM', demarrage: 'démarrage',
+  resume_ecrit: 'résumé écrit', evacuation: 'évacuation', reprise: 'reprise',
+};
+const COUL_CAT = {taches: '#426A85', trafic: '#CF7330', energie: '#36806A', alerte: '#B94A42', llm: '#245B62', systeme: '#9AA29B', robots: '#9AA29B'};
+const NOM_CAT = {taches: 'tâche', trafic: 'trafic', energie: 'énergie', alerte: 'alerte', llm: 'llm', systeme: 'système', robots: 'robot'};
+const categorie = type => Object.keys(CATS).find(k => CATS[k].includes(type)) || (['demarrage', 'resume_ecrit'].includes(type) ? 'systeme' : 'robots');
+// Niveau d'un événement : succès, avertissement, erreur (sinon information)
+const N_OK = ['palette_posee', 'toutes_taches_finies', 'fin_de_charge', 'coincement_resolu', 'fin_cession', 'au_parking', 'reprise'];
+const N_AVERT = ['cession', 'degagement', 'arret_securite', 'besoin_charge', 'attente_borne', 'reaffectation', 'preemption',
+  'choix_abandonne', 'coincement', 'plan_refuse', 'llm_annule', 'evacuation'];
+function niveau(type, details) {
+  if (type === 'llm_confirme') return /^refusé/.test(details) ? 'erreur' : 'ok';
+  if (N_OK.includes(type)) return 'ok';
+  if (N_AVERT.includes(type)) return 'avert';
+  if (CATS.alerte.includes(type) || type === 'llm_erreur') return 'erreur';
+  return '';
+}
+const comptes = {};
+let suivreJournal = lire('suivre', true);
+
+function majComptes() {
+  document.querySelectorAll('.filtre b').forEach(b => {
+    const k = b.dataset.n;
+    const v = k === '' ? Object.values(comptes).reduce((a, x) => a + x, 0) : k === 'systeme' ? (comptes.systeme || 0) + (comptes.robots || 0) : (comptes[k] || 0);
+    b.textContent = v || '';
+  });
+}
+function ligneJournal(t, type, robot, tache, texteDet, nouveau = true) {
+  const j = document.getElementById('journal');
+  const enBas = j.scrollTop + j.clientHeight >= j.scrollHeight - 8;
+  const cat = categorie(type);
+  const nv = niveau(type, texteDet);
+  const d = h('div', `ligne c-${cat}` + (nv ? ' n-' + nv : '') + (CLES.includes(type) ? ' cle' : '') + (nouveau ? ' nouveau' : ''));
+  d.title = {ok: 'succès', avert: 'avertissement', erreur: 'erreur'}[nv] || 'information';
+  d.style.setProperty('--k', COUL_CAT[cat]);
+  const s = (cls, txt, titre) => { const e = h('span', cls, txt); if (titre) e.title = titre; return e; };
+  const ro = s('ro', NOM(robot)); if (robot) ro.style.color = couleur(robot);
+  d.append(s('nv', ''), s('t', t), s('cat', NOM_CAT[cat]), s('ty', LIBELLES[type] || type.replace(/_/g, ' '), type), ro, s('ta', tache || ''), s('de', details(texteDet), texteDet));
+  j.appendChild(d);
+  comptes[cat] = (comptes[cat] || 0) + 1;
+  while (j.children.length > 500) j.firstChild.remove();
+  majComptes();
+  if (suivreJournal && enBas) j.scrollTop = j.scrollHeight;
+}
+// Ligne du coordinateur : « [   12.3] type   r1  T1   détails »
+function ajouterJournal(lignes) {
+  for (const {ligne} of lignes) {
+    const m = ligne.match(/^\[\s*([\d.]+)\]\s+(\S+)\s*(.*)$/);
+    if (!m) { ligneJournal('', 'info', '', '', ligne); continue; }
+    let reste = m[3], robot = '', tache = '';
+    let k = reste.match(/^(r\d+)\s+(.*)$/); if (k) { robot = k[1]; reste = k[2]; }
+    k = reste.match(/^(T\d+)\s*(.*)$/); if (k) { tache = k[1]; reste = k[2]; }
+    ligneJournal(fmt(parseFloat(m[1])) + ' s', m[2], robot, tache, reste.trim());
+    suiviManuel(m[2], robot, tache, reste.trim());
+  }
+}
+const tSim = () => dernier.etat ? fmt(dernier.etat.t) + ' s' : '';
+
+/* ======================== FLUX ======================== */
+function distanceMini(robots) {
+  const l = Object.entries(robots).filter(([n]) => !(dernier.etat && dernier.etat.robots[n] && dernier.etat.robots[n].statut === 'hors_service'));
+  let m = Infinity, paire = '';
+  for (let i = 0; i < l.length; i++) for (let j = i + 1; j < l.length; j++) {
+    const d = Math.hypot(l[i][1].x - l[j][1].x, l[i][1].y - l[j][1].y);
+    if (d < m) { m = d; paire = [l[i][0], l[j][0]].sort().map(NOM).join('–'); }
+  }
+  return isFinite(m) ? {m, paire} : null;
+}
+function ecouter() {
+  const etiquette = document.getElementById('connexion');
+  const flux = new EventSource('/api/flux');
+  const led = (id, c) => { document.getElementById(id).className = 'led ' + c; };
+  flux.onopen = () => { etiquette.textContent = 'en direct'; led('led-liaison', 'ok'); };
+  flux.onerror = () => { etiquette.textContent = 'reconnexion…'; led('led-liaison', 'ko'); led('led-systeme', 'ko'); };
+  flux.onmessage = ev => {
+    const d = JSON.parse(ev.data);
+    dernier = {robots: d.robots, etat: d.etat, chemins: d.chemins || {}};
+    if (!d.etat) {
+      document.getElementById('txt-systeme').textContent = 'en attente'; led('led-systeme', 'att');
+    } else {
+      document.getElementById('txt-systeme').textContent = 'coordinateur actif'; led('led-systeme', 'ok');
+      document.getElementById('temps').textContent = `t = ${d.etat.t.toFixed(0)} s`;
+      const maintenant = performance.now();
+      if (tPrec === null || d.etat.t !== tPrec) { tPrec = d.etat.t; tPrecMur = maintenant; }
+      const enCours = maintenant - tPrecMur < 8000;   // le temps simulé n'avance que par pas d'1 s, plus lentement si Gazebo est chargé
+      document.getElementById('txt-simu').textContent = enCours ? 'Simulation' : 'Simulation figée';
+      led('led-simu', enCours ? 'ok' : 'att');
+      remplirFlotte(d.etat);
+      remplirTaches(d.etat);
+      suivreExecutions(d.etat);
+    }
+    const dm = distanceMini(d.robots);
+    document.getElementById('ind-dmin').innerHTML = dm ? `<span style="color:${dm.m < cellule.distance_securite ? 'var(--orange)' : 'inherit'}">${fmt(dm.m, 2)}</span><small>m · ${dm.paire}</small>` : '—';
+    dessinerPalettes(d.etat && d.etat.postes);
+    dessinerRobots(d.robots, d.etat, d.chemins);
+    if (d.journal.length) ajouterJournal(d.journal);
+    if (d.alertes && d.alertes.length) afficherAlertes(d.alertes);
+  };
+}
+
+/* ======================== COMMANDE MANUELLE ======================== */
+async function envoyerOrdre(ordre) {
+  const retour = document.getElementById('retour');
+  const rep = await fetch('/api/ordre', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(ordre)});
+  const d = await rep.json();
+  retour.className = d.erreur ? 'erreur' : 'ok';
+  retour.textContent = d.erreur ? 'Refusé : ' + d.erreur : `Envoyé : ${texteOrdre(ordre)} — en attente du vérificateur…`;
+  attenteManuel = d.erreur ? null : {ordre, t: performance.now(), tache: null};
+}
+// Réponse du coordinateur à l'ordre manuel, lue dans son journal : tâche créée et affectée, ou refus motivé
+let attenteManuel = null;
+function suiviManuel(type, robot, tache, texte) {
+  const a = attenteManuel, retour = document.getElementById('retour');
+  if (!a || performance.now() - a.t > 10000) { attenteManuel = null; return; }
+  const o = a.ordre;
+  if (type === 'ordre_refuse') {
+    retour.className = 'erreur'; retour.textContent = `Refusé : ${details(texte)}`;
+    attenteManuel = null;
+  } else if (o.type === 'transport' && type === 'tache_creee' && texte.startsWith(`${o.source}->${o.destination}`)) {
+    a.tache = tache; retour.className = 'ok';
+    retour.textContent = `Accepté : tâche ${tache} (${o.source} → ${o.destination}) créée, en attente d'un robot disponible`;
+  } else if (o.type === 'transport' && type === 'affectation' && a.tache && tache === a.tache) {
+    retour.className = 'ok'; retour.textContent = `Accepté : tâche ${tache} (${o.source} → ${o.destination}) affectée à ${NOM(robot)}`;
+    attenteManuel = null;
+  } else if (o.type === 'evacuer' && type === 'evacuation' && robot === o.robot) {
+    retour.className = 'ok'; retour.textContent = `${NOM(robot)} évacué de la cellule`;
+    attenteManuel = null;
+  }
+}
+// champs lus par leur identifiant (les noms globaux « source » / « destination » sont masqués par des fonctions)
+const parId = id => document.getElementById(id);
+document.querySelectorAll('input[name="prio"]').forEach(r => r.onchange = () => { parId('priorite').value = r.value; });
+document.getElementById('permuter').onclick = () => {
+  const s = document.getElementById('source'), d = document.getElementById('destination'), v = s.value;
+  s.value = d.value; d.value = v;
+};
+document.getElementById('f-transport').onsubmit = e => {
+  e.preventDefault();
+  const ordre = {type: 'transport', source: parId('source').value, destination: parId('destination').value,
+    priorite: document.querySelector('input[name="prio"]:checked').value};
+  const rob = document.getElementById('robot-choix').value;
+  if (rob) ordre.robot = rob;
+  envoyerOrdre(ordre);
+};
+// Évacuation : action irréversible, confirmation en deux temps (4 s pour confirmer)
+let arme = null;
+document.getElementById('f-evacuer').onsubmit = e => {
+  e.preventDefault();
+  const b = document.getElementById('b-evac'), rob = document.getElementById('robot-evac').value;
+  if (arme !== rob) {
+    arme = rob; b.classList.add('arme'); b.textContent = `Confirmer : évacuer ${NOM(rob)}`;
+    clearTimeout(b._t); b._t = setTimeout(() => { arme = null; b.classList.remove('arme'); b.textContent = 'Évacuer'; }, 4000);
+    return;
+  }
+  arme = null; clearTimeout(b._t); b.classList.remove('arme'); b.textContent = 'Évacuer';
+  envoyerOrdre({type: 'evacuer', robot: rob});
+};
+document.getElementById('robot-evac').onchange = () => { const b = document.getElementById('b-evac'); arme = null; b.classList.remove('arme'); b.textContent = 'Évacuer'; };
+
+/* ======================== DISPATCH LLM ======================== */
+const zoneChat = () => document.getElementById('chat-messages');
+function defiler() { const z = zoneChat(); z.scrollTop = z.scrollHeight; }
+function texteOrdre(o) {
+  if (o.type === 'evacuer') return `évacuer ${NOM(o.robot)}`;
+  return `${o.source} → ${o.destination}` + (o.priorite === 'urgente' ? ' (urgent)' : '')
+    + (o.robot ? ` par ${NOM(o.robot)}` : ' (robot choisi par le coordinateur)');
+}
+function evenement(texte, genre, tag) {
+  const d = h('div', 'evt ' + genre);
+  d.append(h('span', 'h', tSim() || '—'));
+  if (tag) d.append(h('span', 'tag', tag));
+  d.append(h('span', '', texte));
+  zoneChat().appendChild(d); defiler();
+  return d;
+}
+// Motif d'une affectation, tiré de l'état en direct (statut, distance au poste de prise, batterie)
+function motif(o) {
+  if (o.type === 'evacuer') {
+    const c = dernier.etat && dernier.etat.robots[o.robot];
+    return c ? `<b>${NOM(o.robot)}</b> est ${(STATUTS[c.statut] || c.statut).toLowerCase()} : retrait de la cellule` : '';
+  }
+  if (!o.robot) return 'Robot laissé au choix du coordinateur (le plus proche disponible).';
+  const c = dernier.etat && dernier.etat.robots[o.robot], a = dernier.robots[o.robot], n = cellule.noeuds[o.source];
+  if (!c || !a || !n) return '';
+  const dist = r => Math.hypot(r.x - n.x, r.y - n.y);
+  const libres = Object.entries(dernier.robots).filter(([k]) => dernier.etat.robots[k] && ['libre', 'retour'].includes(dernier.etat.robots[k].statut));
+  const plusProche = libres.length && libres.reduce((m, x) => dist(x[1]) < dist(m[1]) ? x : m)[0] === o.robot;
+  if (['libre', 'retour'].includes(c.statut))
+    return `<b>${NOM(o.robot)}</b> disponible, à ${fmt(dist(a))} m de ${o.source}` + (plusProche ? ' — le plus proche des robots libres' : '')
+      + `, batterie ${Math.round(c.soc)} %.`;
+  return `<b>${NOM(o.robot)}</b> ${(STATUTS[c.statut] || c.statut).toLowerCase()}${c.tache ? ' (' + c.tache + ')' : ''} : fera ce transport ensuite.`;
+}
+function carteAction(o, i, refus, verifie) {
+  const d = h('div', 'action' + (refus ? ' refuse' : ''));
+  d.append(h('span', 'num', String(i).padStart(2, '0')));
+  const b = h('div', 'action-corps');
+  // décision en une ligne : robot retenu, trajet, priorité
+  const puce = rob => rob ? `<span class="puce-dec" style="--c:${couleur(rob)}">${rob.toUpperCase()}</span>` : '<span class="puce-dec auto">AUTO</span>';
+  if (o.type === 'evacuer' || o.action === 'evacuer') {
+    b.innerHTML = `<div class="decision">${puce(o.robot)}<span class="verbe">évacuation de la cellule</span></div>`;
+  } else {
+    b.innerHTML = `<div class="decision">${puce(o.robot)}<span class="verbe">transporte</span>
+      <span class="lieu">${o.source}<small>${nomPoste(o.source)}</small></span><span class="fl">→</span>
+      <span class="lieu">${o.destination}<small>${nomPoste(o.destination)}</small></span>
+      ${o.priorite === 'urgente' ? '<span class="prio prio-urgente">Urgente</span>' : ''}</div>`;
+  }
+  const m = h('div', 'motif');
+  m.innerHTML = refus ? '<b>Écarté :</b> ' + refus.join(' ; ') : (motif(o) ? '<b>Pourquoi ce robot :</b> ' + motif(o).replace(/^<b>([^<]+)<\/b>/, '$1') : '');
+  b.append(m);
+  // progression de l'ordre : proposé → validé → affecté → exécuté
+  const s = h('div', 'piste');
+  ['proposé', 'validé', 'affecté', 'exécuté'].forEach(x => s.append(h('span', '', x)));
+  s.append(h('span', 'det', ''));
+  b.append(s);
+  d.append(b);
+  d._suivi = s;
+  poserSuivi(s, refus ? 'refuse' : verifie ? 'valide' : 'propose', refus ? 'écarté par le vérificateur' : verifie ? 'contrôlé sans conflit · à confirmer' : 'à confirmer');
+  return d;
+}
+// Suivi d'exécution des ordres confirmés : état réel de la tâche dans le flux du coordinateur
+const suivis = [];
+const SUIVI_TACHE = {attente: ['accepte', 'accepté · en file'], affectee: ['affecte', 'affecté'], en_cours: ['execution', 'en exécution'],
+  terminee: ['termine', 'terminé'], bloquee: ['bloque', 'bloqué'], refusee: ['refuse', 'refusé']};
+// rang atteint dans la piste proposé · validé · affecté · exécuté (0,5 = étape suivante en cours)
+const RANG_SUIVI = {propose: 1, valide: 2, accepte: 2.5, affecte: 3, execution: 3.5, termine: 4, refuse: 0, bloque: 0, annule: 0};
+function poserSuivi(s, cls, txt) {
+  if (s.dataset.etat === cls && s.lastChild.textContent === txt) return;
+  s.dataset.etat = cls; s.className = 'piste ' + cls;
+  const n = RANG_SUIVI[cls] || 0;
+  [...s.children].slice(0, 4).forEach((x, k) => { x.className = k + 1 <= n ? 'fait' : k + .5 === n ? 'encours' : ''; });
+  s.lastChild.textContent = txt;
+}
+function suivreExecutions(etat) {
+  for (const x of suivis) {
+    const t = etat.taches.find(k => k.id === x.tache); if (!t) continue;
+    const [cls, txt] = SUIVI_TACHE[t.etat] || ['accepte', t.etat];
+    poserSuivi(x.el, cls, `${t.id} · ${txt}` + (t.robot && t.etat !== 'terminee' ? ` · ${t.robot}` : ''));
+    if (x.dossier && t.etat !== x.etat) { x.etat = t.etat; majDossier(x.dossier); }
+  }
+}
+// Chaîne de décision d'une demande : instruction → interprétation → vérification → confirmation → exécution
+const ETAPES = [['commande', 'consigne reçue de l\'opérateur'], ['interprétation', 'phrase traduite en ordres par le LLM'],
+  ['choix du robot', 'robot retenu pour chaque ordre'], ['contraintes', 'conflits vérifiés à blanc par le coordinateur'],
+  ['affectation', 'confirmation de l\'opérateur, tâches créées'], ['exécution', 'exécution suivie dans le flux du coordinateur']];
+function chaine() { const c = h('div', 'chaine'); ETAPES.forEach(([e, aide]) => { const s = h('span', '', e); s.title = aide; c.append(s); }); return c; }
+function etape(dos, i, etat) { const s = dos.querySelectorAll('.chaine span')[i]; if (s) s.className = etat; }
+function majDossier(dos) {
+  const mes = suivis.filter(x => x.dossier === dos);
+  if (!mes.length) return;
+  const ets = mes.map(x => x.etat);
+  if (ets.every(e => ['terminee', 'refusee'].includes(e)) && ets.some(e => e === 'terminee')) etape(dos, 5, 'fait');
+  else if (ets.some(e => e === 'bloquee')) etape(dos, 5, 'ko');
+  else etape(dos, 5, 'encours');
+}
+let nDemandes = 0;
+
+document.getElementById('chat-form').onsubmit = async e => {
+  e.preventDefault();
+  const champ = document.getElementById('chat-texte');
+  const texte = champ.value.trim();
+  if (!texte) return;
+  champ.value = '';
+  const envoi = e.target.querySelector('button[type=submit]');
+  envoi.disabled = true; envoi.textContent = 'Interprétation…';
+  try { await traiterDemande(texte); } finally { envoi.disabled = false; envoi.textContent = 'Interpréter'; champ.focus(); }
+};
+async function traiterDemande(texte) {
+  const dos = h('div', 'dossier');
+  const tete = h('div', 'd-tete'); tete.innerHTML = `<b>DEMANDE ${String(++nDemandes).padStart(2, '0')}</b><span>${tSim() || '—'}</span>`;
+  dos.append(tete, chaine());
+  etape(dos, 0, 'fait'); etape(dos, 1, 'encours');
+  const op = h('div', 'instr'); op.append(h('span', 'qui', 'Instruction opérateur'), document.createTextNode(texte));
+  dos.append(op);
+  const ia = h('div', 'interp');
+  ia.innerHTML = '<div class="qui">Coordinateur LLM <span class="reflexion"><i></i><i></i><i></i></span></div><div class="texte" style="color:var(--doux)">Interprétation de la demande et contrôle du plan par le vérificateur…</div>';
+  dos.append(ia);
+  zoneChat().appendChild(dos); defiler();
+  let d;
+  try {
+    d = await (await fetch('/api/chat', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({message: texte})})).json();
+  } catch (err) { ia.querySelector('.texte').textContent = 'Erreur de connexion au dashboard.'; etape(dos, 1, 'ko'); return; }
+  ia.innerHTML = '<div class="qui">Coordinateur LLM · interprétation</div>';
+  ia.append(h('div', 'texte', d.texte));
+  const essais = d.appels.length;
+  etape(dos, 1, d.modele ? 'fait' : 'ko');
+  if (d.modele) {
+    document.getElementById('modele').textContent = d.modele;
+    const meta = h('div', 'meta');
+    meta.innerHTML = `<span>${d.modele}</span><span>${fmt(d.duree_s)} s</span><span>${pluriel(essais, 'appel')}</span>`
+      + (essais > 1 ? '<span class="corrige">plan corrigé après refus du vérificateur</span>' : '')
+      + (d.ordres.length && !d.verifie ? '<span class="corrige">vérificateur sans réponse</span>' : '')
+      + (d.verifie ? '<span class="verifie">vérifié</span>' : '');
+    ia.append(meta);
+  }
+  ligneJournal(tSim(), d.modele ? 'llm_plan' : 'llm_erreur', '', '',
+    `« ${texte} » → ${pluriel(d.ordres.length, 'ordre proposé', 'ordres proposés')}, ${pluriel(d.refuses.length, 'non retenu', 'non retenus')}, ${fmt(d.duree_s)} s, ${pluriel(essais, 'appel')}`);
+  if (!d.ordres.length && !d.refuses.length) {
+    [2, 3, 4, 5].forEach(k => etape(dos, k, 'saute'));
+    defiler(); return;
+  }
+  etape(dos, 2, d.ordres.length ? 'fait' : 'ko');
+  etape(dos, 3, d.refuses.length && !d.ordres.length ? 'ko' : d.verifie || d.refuses.length ? 'fait' : 'att');
+  // Plan : il n'est envoyé qu'après confirmation de l'opérateur.
+  const p = h('div', 'plan');
+  const statut = h('span', 'statut-plan ' + (d.verifie ? 'verifie' : 'alerte'), d.verifie ? 'VÉRIFIÉ' : 'PROPOSÉ');
+  const tp = h('div', 'plan-tete'); tp.append(document.createTextNode('Plan de coordination'), statut);
+  tp.append(h('span', 'fin', `${pluriel(d.ordres.length, 'ordre')} à confirmer${d.refuses.length ? ' · ' + pluriel(d.refuses.length, 'non retenu', 'non retenus') : ''}`));
+  p.append(tp);
+  let i = 1;
+  const cartes = d.ordres.map(o => { const c = carteAction(o, i++, null, d.verifie); p.append(c); return c; });
+  d.refuses.forEach(x => p.append(carteAction(x.ordre, i++, x.raisons)));
+  // contrôle du vérificateur (conflits relevés = ordres non retenus, avec leurs raisons ci-dessus)
+  const ctl = h('div', 'controle');
+  if (d.refuses.length) { ctl.style.setProperty('--k', 'var(--erreur)'); ctl.textContent = `Conflits relevés par le vérificateur : ${pluriel(d.refuses.length, 'ordre non retenu', 'ordres non retenus')}, motifs ci-dessus.`; }
+  else if (d.verifie) { ctl.style.setProperty('--k', 'var(--ok)'); ctl.textContent = 'Contrôlé à blanc par le vérificateur : aucun conflit relevé.'; }
+  else { ctl.style.setProperty('--k', 'var(--orange)'); ctl.textContent = 'Vérificateur sans réponse : chaque ordre sera recontrôlé à la réception.'; }
+  p.append(ctl);
+  if (d.ordres.length) {
+    etape(dos, 4, 'encours');
+    const pied = h('div', 'plan-pied');
+    const ok = h('button', 'btn btn-principal', d.ordres.length > 1 ? `Confirmer les ${d.ordres.length} ordres` : 'Confirmer');
+    const non = h('button', 'btn btn-second', 'Annuler');
+    const decider = async decision => {
+      ok.disabled = non.disabled = true;
+      const r = await (await fetch('/api/plan', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({plan: d.id, decision})})).json();
+      pied.remove();
+      if (decision !== 'confirmer') {
+        statut.className = 'statut-plan annule'; statut.textContent = 'ANNULÉ';
+        cartes.forEach(c => poserSuivi(c._suivi, 'annule', 'annulé'));
+        etape(dos, 4, 'ko'); etape(dos, 5, 'saute');
+        evenement('Plan annulé, rien n\'a été envoyé.', 'neutre', 'annulé');
+        ligneJournal(tSim(), 'llm_annule', '', '', `plan ${d.id} annulé par l'opérateur`);
+        return;
+      }
+      if (r.erreur) { evenement(r.erreur, 'erreur', 'erreur'); etape(dos, 4, 'ko'); return; }
+      statut.className = 'statut-plan confirme'; statut.textContent = 'CONFIRMÉ';
+      etape(dos, 4, 'fait'); etape(dos, 5, 'encours');
+      r.resultats.forEach((x, k) => {
+        const c = cartes[k];
+        if (c) {
+          if (x.ok && x.tache) { poserSuivi(c._suivi, 'accepte', `${x.tache} · accepté`); suivis.push({tache: x.tache, el: c._suivi, dossier: dos, etat: 'attente'}); }
+          else if (x.ok) poserSuivi(c._suivi, 'accepte', 'accepté');
+          else { poserSuivi(c._suivi, 'refuse', 'refusé'); c.classList.add('refuse'); c.querySelector('.motif').textContent = 'Refusé à la réception : ' + x.raisons.join(' ; '); }
+        }
+        evenement(x.ok ? `${texteOrdre(x.ordre)}${x.tache ? ' → tâche ' + x.tache : ''}`
+          : `${texteOrdre(x.ordre)} — ${x.raisons.join(' ; ')}`, x.ok ? 'execute' : 'erreur', x.ok ? 'accepté' : 'rejeté');
+        ligneJournal(tSim(), 'llm_confirme', x.ordre.robot || '', x.tache || '', (x.ok ? 'envoyé : ' : 'refusé : ') + texteOrdre(x.ordre));
+      });
+      if (!r.resultats.some(x => x.ok)) { etape(dos, 4, 'ko'); etape(dos, 5, 'saute'); }
+      if (dernier.etat) suivreExecutions(dernier.etat);
+    };
+    ok.onclick = () => decider('confirmer');
+    non.onclick = () => decider('annuler');
+    pied.append(ok, non, h('span', 'note', 'rien n\'est envoyé aux robots sans confirmation'));
+    p.append(pied);
+  } else { etape(dos, 4, 'saute'); etape(dos, 5, 'saute'); }
+  dos.append(p);
+  defiler();
+}
+
+/* ======================== ALERTES ======================== */
+// Alertes et comptes rendus du coordinateur, affichés dans le fil du dispatch et dans la cloche
+const ALERTES = {
+  panne: [e => `Panne de ${e.robot} ${e.details}` + (e.tache ? ` (tâche ${e.tache})` : ''), 'erreur', 'panne'],
+  blocage: [e => `${e.robot} est bloqué : ${e.details}`, 'erreur', 'blocage'],
+  tache_bloquee: [e => `Tâche ${e.tache} bloquée : ${e.details}`, 'erreur', 'bloquée'],
+  reaffectation: [e => `Tâche ${e.tache} retirée à ${e.robot} : ${e.details}`, 'avert', 'réaffectation'],
+  choix_abandonne: [e => `Tâche ${e.tache} : ${e.details}`, 'avert', 'réaffectation'],
+  preemption: [e => `${e.robot} abandonne ${e.tache} : ${e.details}`, 'avert', 'préemption'],
+  besoin_charge: [e => `Batterie faible : ${e.robot} (${e.details}) va se recharger`, 'avert', 'batterie'],
+  attente_borne: [e => `${e.robot} attend une borne libre (${e.details})`, 'avert', 'borne'],
+  degagement: [e => `${e.robot} se dégage : ${e.details}`, 'avert', 'conflit'],
+  ordre_refuse: [e => `Ordre refusé par le vérificateur${e.tache ? ' (' + e.tache + ')' : ''} : ${e.details}`, 'erreur', 'rejeté'],
+  evacuation: [e => `${e.robot} évacué de la cellule`, 'neutre', 'évacuation'],
+  reprise: [e => `${e.robot} ${e.details}`, 'info', 'reprise'],
+  coincement: [e => `${e.robot} coincé : ${e.details}`, 'avert', 'coincement'],
+  coincement_resolu: [e => `${e.robot} n'est plus coincé : ${e.details}`, 'info', 'résolu'],
+  coincement_escalade: [e => `${e.robot} ${e.details}`, 'erreur', 'escalade'],
+  palette_posee: [e => `Tâche ${e.tache} terminée par ${e.robot} : palette posée en ${e.details.split(' ')[0]}`, 'execute', 'terminée'],
+  toutes_taches_finies: [e => 'Toutes les tâches sont terminées.', 'execute', 'terminé'],
+};
+let nonLues = 0;
+function afficherAlertes(alertes) {
+  for (const e of alertes) {
+    if (e.type === 'ordre_refuse' && e.demande) continue;   // déjà affiché en réponse au plan confirmé
+    const a = ALERTES[e.type];
+    if (!a) continue;
+    const texte = details(a[0](e));
+    const d = h('div', 'evt ' + a[1]);
+    d.append(h('span', 'h', fmt(e.t) + ' s'), h('span', 'tag', a[2]), h('span', '', texte));
+    zoneChat().appendChild(d); defiler();
+    if (['erreur', 'avert'].includes(a[1])) {
+      nonLues++;
+      const liste = document.getElementById('liste-notifs');
+      if (liste.querySelector('.vide-msg')) liste.innerHTML = '';
+      liste.prepend(d.cloneNode(true));
+      while (liste.children.length > 30) liste.lastChild.remove();
+      const c = document.getElementById('nb-notifs');
+      c.textContent = nonLues > 99 ? '99+' : nonLues; c.classList.remove('vu'); void c.offsetWidth; c.classList.add('vu');
+    }
+  }
+}
+
+/* ======================== EN-TÊTE, FILTRES, RÉGLAGES ======================== */
+function menu(id, bouton) {
+  const m = document.getElementById(id);
+  document.getElementById(bouton).onclick = e => {
+    e.stopPropagation();
+    document.querySelectorAll('.menu').forEach(x => x !== m && x.classList.remove('ouvert'));
+    m.classList.toggle('ouvert');
+    if (id === 'menu-notifs') { nonLues = 0; document.getElementById('nb-notifs').classList.remove('vu'); }
+  };
+  m.onclick = e => e.stopPropagation();
+}
+menu('menu-notifs', 'btn-notifs');
+menu('menu-reglages', 'btn-reglages');
+document.getElementById('calques').onclick = e => e.stopPropagation();
+document.addEventListener('click', () => {
+  document.querySelectorAll('.menu').forEach(m => m.classList.remove('ouvert'));
+  document.getElementById('calques').classList.remove('ouvert');
+});
+document.querySelectorAll('.filtre').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.filtre').forEach(x => x.classList.toggle('actif', x === b));
+  const j = document.getElementById('journal');
+  j.className = 'console' + (b.dataset.f ? ' f-' + b.dataset.f : '');
+  j.scrollTop = j.scrollHeight;
+});
+document.getElementById('vider').onclick = () => { document.getElementById('journal').innerHTML = ''; for (const k in comptes) delete comptes[k]; majComptes(); };
+const optAnim = document.getElementById('opt-anim'), optSuivre = document.getElementById('opt-suivre');
+optAnim.checked = lire('anim', true); optSuivre.checked = suivreJournal;
+const majAnim = () => { document.body.classList.toggle('reduit', !optAnim.checked); stocker('anim', optAnim.checked); };
+optAnim.onchange = majAnim; majAnim();
+optSuivre.onchange = () => { suivreJournal = optSuivre.checked; stocker('suivre', suivreJournal); };
+
+init();
+</script>
+</body>
+</html>

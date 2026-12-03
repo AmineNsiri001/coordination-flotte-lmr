@@ -1,0 +1,54 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Reference Frame: <Fixed Frame>
+    - Class: rviz_default_plugins/RobotModel
+      Name: RobotModel
+      Enabled: true
+      Description Source: Topic
+      Description Topic:
+        Value: /robot_description
+    - Class: rviz_default_plugins/TF
+      Name: TF
+      Enabled: false
+    - Class: rviz_default_plugins/LaserScan
+      Name: Scan avant
+      Enabled: true
+      Topic:
+        Value: /scan_avant
+      Color Transformer: FlatColor
+      Color: 255; 0; 0
+      Size (m): 0.03
+    - Class: rviz_default_plugins/LaserScan
+      Name: Scan arriere
+      Enabled: true
+      Topic:
+        Value: /scan_arriere
+      Color Transformer: FlatColor
+      Color: 0; 120; 255
+      Size (m): 0.03
+    - Class: rviz_default_plugins/Odometry
+      Name: Odometrie
+      Enabled: true
+      Topic:
+        Value: /odom
+      Keep: 50
+  Global Options:
+    Fixed Frame: odom
+    Background Color: 48; 48; 48
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 4
+      Pitch: 0.6
+      Yaw: 0.8
+      Focal Point:
+        X: 0
+        Y: 0
+        Z: 0.2

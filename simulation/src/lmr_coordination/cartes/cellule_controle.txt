@@ -1,0 +1,1 @@
+écart final SLAM / réalité : 0.06 m, 0.9°
