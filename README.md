@@ -8,13 +8,12 @@ dans un entrepôt simulé sous **Gazebo**. Ils se déplacent avec **Nav2** sur u
 recharge. L'opérateur peut donner ses ordres **en langage courant** : un **LLM** (Gemini) les traduit
 en plan d'ordres, un vérificateur le contrôle, puis l'opérateur le confirme depuis un tableau de bord web.
 
-<p align="center">
-  <img src="docs/media/demo_dashboard.gif" alt="Démonstration du tableau de bord" width="100%">
-</p>
+### ▶️ Démonstration (vidéo accélérée ×2)
 
-▶️ **Vidéo de démonstration (accélérée ×2)** : [`docs/media/demo_dashboard_x2.mp4`](docs/media/demo_dashboard_x2.mp4)
-— deux demandes en langage courant, trois transports de palettes (dont un urgent) exécutés de bout
-en bout, plan vérifié puis confirmé par l'opérateur. L'animation ci-dessus est accélérée ×8.
+https://github.com/user-attachments/assets/cd9edc0c-d65a-4e89-a2e3-5cd4df2c4e4f
+
+Deux demandes en langage courant, trois transports de palettes (dont un urgent) exécutés de bout
+en bout : le plan est vérifié puis confirmé par l'opérateur.
 
 ---
 
