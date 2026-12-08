@@ -8,12 +8,13 @@ dans un entrepôt simulé sous **Gazebo**. Ils se déplacent avec **Nav2** sur u
 recharge. L'opérateur peut donner ses ordres **en langage courant** : un **LLM** (Gemini) les traduit
 en plan d'ordres, un vérificateur le contrôle, puis l'opérateur le confirme depuis un tableau de bord web.
 
-### ▶️ Démonstration (vidéo accélérée ×2)
+### ▶️ Démonstration (1 min, tableau de bord + Gazebo)
 
-https://github.com/user-attachments/assets/cd9edc0c-d65a-4e89-a2e3-5cd4df2c4e4f
+[![Démonstration : tableau de bord et Gazebo côte à côte](docs/media/demo_gazebo_dashboard_apercu.jpg)](docs/media/demo_gazebo_dashboard_1min.mp4)
 
 Deux demandes en langage courant, trois transports de palettes (dont un urgent) exécutés de bout
-en bout : le plan est vérifié puis confirmé par l'opérateur.
+en bout : le plan proposé par le LLM est vérifié puis confirmé par l'opérateur, et les robots
+l'exécutent dans Gazebo. Vidéo accélérée (×2 pendant la saisie des ordres, ×8 pendant les trajets).
 
 ---
 
